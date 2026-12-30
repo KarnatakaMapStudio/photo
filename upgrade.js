@@ -130,26 +130,70 @@ function preferences(){
 }
 function pref(k){return (localStorage['kps_'+k]??(k==='float'?'0':'1'))==='1'}
 function setPref(k,on){localStorage['kps_'+k]=on?'1':'0';if(!landing)render()}
-let clean=false,toolbarPoint=null
+let clean=false,toolbarPoint=null,floatOwner=null
+function dismissFloat(){
+ floatOwner=null;toolbarPoint=null
+ const el=document.getElementById('floatBar')
+ if(el)el.hidden=true
+}
+// A redraw is not a new selection. Only a direct touch on the text reopens the toolbar.
+document.addEventListener('pointerdown',e=>{
+ if(!e.target.closest('#floatBar'))dismissFloat()
+},true)
+document.addEventListener('pointerdown',e=>{
+ if(e.target!==C||clean||paintSession||tab!=='Text'||!pref('float')||!L()||L().locked||pendingRemove)return
+ const u=bounds[sel],[x,y]=pos(e)
+ if(!u||Math.abs(x-u[0])>u[2]/2+10||Math.abs(y-u[1])>u[3]/2+10)return
+ if(drag?.wrap||drag?.resize||drag?.rotate||drag?.dot)return
+ if(drag?.f!==L()&&(!L().fixedPos||document.activeElement===$('words')))return
+ floatOwner=L()
+ if(!drag)syncFloat()
+})
+document.addEventListener('focusin',e=>{if(e.target.closest('#side,#modal,#rail,#head'))dismissFloat()})
+document.addEventListener('scroll',e=>{
+ if(!drag&&e.target.closest?.('#side'))dismissFloat()
+},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissFloat()})
+// Each panel owns its accordion. Keep ancestors open when switching nested strokes.
+function openSection(el){
+ const panel=document.getElementById('panel')
+ if(!panel?.contains(el))return
+ for(const other of panel.querySelectorAll('details[open]')){
+  if(other!==el&&!other.contains(el)&&!el.contains(other))other.open=false
+ }
+}
+document.addEventListener('toggle',e=>{
+ const el=e.target
+ if(el.tagName==='DETAILS'&&el.open&&el.closest('#panel')&&['Text','Bars','Watermark'].includes(tab)){
+  openSection(el)
+ }
+},true)
 function syncFloat(){
  let el=$('floatBar')
  if(!el){
   el=document.createElement('div');el.id='floatBar';document.body.append(el)
-  el.innerHTML='<span title="Drag toolbar">⠿</span>'+[['pencil','Edit',"$('words').focus();$('words').select()"],['type','Font','faceList()'],['palette','Colour',"pickerPanel('color')"],['copy','Duplicate','duplicateText()'],['lock','Lock','change(()=>L().locked=true)'],['trash-2','Delete','removeWords()']].map(v=>B(v[0],v[1],v[2])).join('')
+  el.innerHTML='<span title="Drag toolbar">⠿</span>'+[['pencil','Edit',"$('words').focus();$('words').select()"],['type','Font','faceList()'],['palette','Colour',"pickerPanel('color')"],['copy','Duplicate','duplicateText()'],['','<b style="font-size:14px;line-height:17px">│ │</b>Lines','breakPanel()'],['lock','Lock','change(()=>L().locked=true)'],['trash-2','Delete','removeWords()']].map(v=>B(v[0],v[1],v[2])).join('')
+  el.querySelector('button:nth-child(5)').style.flex='1.55'
+  el.addEventListener('click',e=>{if(e.target.closest('button'))dismissFloat()})
+  new ResizeObserver(()=>{if(floatOwner)syncFloat()}).observe($('stage'))
   let grip=el.firstChild
   grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);const x=e.clientX-el.offsetLeft,y=e.clientY-el.offsetTop;grip.onpointermove=v=>{toolbarPoint=[v.clientX-x,v.clientY-y];place()}}
   grip.onlostpointercapture=()=>grip.onpointermove=null
  }
- el.hidden=!!(landing||clean||drag||paintSession||fontView||tab!=='Text'||!pref('float')||!L()||L().locked||L().hidden)
+ el.hidden=!!(landing||!floatOwner||floatOwner!==L()||clean||drag||paintSession||fontView||tab!=='Text'||!pref('float')||!L()||L().locked||L().hidden)
  function place(){
   if(el.hidden)return
   const b=C.getBoundingClientRect(),u=bounds[sel],s=$('stage').getBoundingClientRect(),k=b.width/1000
-  if(!u)return
-  let top=b.top+(Y+u[1]-u[3]/2)*k-el.offsetHeight-12
-  if(top<s.top)top=b.top+(Y+u[1]+u[3]/2)*k+12
-  const [x,y]=toolbarPoint||[b.left+u[0]*k-el.offsetWidth/2,top]
-  el.style.left=clampAt(x,4,innerWidth-el.offsetWidth-4)+'px'
-  el.style.top=clampAt(y,s.top,Math.max(s.top,s.bottom-el.offsetHeight))+'px'
+  if(!u||s.width<180){el.hidden=true;return}
+  el.style.maxWidth=(s.width-8)+'px'
+  const width=el.offsetWidth,height=el.offsetHeight
+  const lo=Math.max(0,s.top)+4,hi=Math.min(s.bottom,innerHeight)-height-4
+  const above=b.top+(Y+u[1]-u[3]/2)*k-height-10
+  const below=b.top+(Y+u[1]+u[3]/2)*k+10
+  if(hi<lo||(!toolbarPoint&&above<lo&&below>hi)){el.hidden=true;return}
+  const [x,y]=toolbarPoint||[b.left+u[0]*k-width/2,above>=lo?above:below]
+  el.style.left=clampAt(x,s.left+4,s.right-width-4)+'px'
+  el.style.top=clampAt(y,lo,hi)+'px'
  }
  place()
 }
@@ -260,7 +304,7 @@ function compareText(){
  try{p=copy(old);render($('earlier'),720)}finally{p=current;render($('later'),720);render()}
 }
 function pickSection(k){
- const el=$(k==='outline'?'outlines':'shadows');el.open=true;el.scrollIntoView({block:'start'})
+ const el=$(k==='outline'?'outlines':'shadows');openSection(el);el.open=true;el.scrollIntoView({block:'start'})
 }
 function wordOptions(o,bar){
  let source=bar?splitCaption(o).text:o.text
@@ -280,18 +324,33 @@ function applyPiece(){
  change(()=>{o.runs.push({a:o.pieceStart,b:o.pieceEnd,style:{size:o.pieceSize,color:o.highlight}})})
 }
 function breakPanel(){
- const o=O(),text=tab==='Bars'?splitCaption(o).text:o.text,parts=text.trim().split(/\s+/)
- if(parts.length<2)return msg('Use at least two words')
- const stops=[...text.trim().matchAll(/\s+/g)].flatMap((m,i)=>m[0].includes('\n')?[i+1]:[])
- show('Line breaks','<div id=breakText></div><div id=dividers></div>'+row(B('plus','Add break','addBreak()')+B('','Single line','clearBreaks()'))+B('check','Apply','applyBreaks()','primary wide'))
- const preview=()=>{$('breakText').innerText=parts.map((s,i)=>(stops.includes(i)?'\n':i?' ':'')+s).join('')}
- const display=()=>{preview();$('dividers').innerHTML=stops.map((n,i)=>row('<input aria-label="Break '+(i+1)+'" type=range min=1 max='+(parts.length-1)+' value='+n+' oninput="moveBreak('+i+',+this.value)">'+B('x','','removeBreak('+i+')','','Remove break'))).join('')}
- window.moveBreak=(i,v)=>{stops[i]=v;preview()}
- window.clearBreaks=()=>{stops.length=0;display()}
- window.removeBreak=i=>{stops.splice(i,1);display()}
- window.addBreak=()=>{let pos=parts.map((_,j)=>j).filter(j=>j&&!stops.includes(j)).sort((a,b)=>Math.abs(a-parts.length/2)-Math.abs(b-parts.length/2))[0];if(pos){stops.push(pos);display()}}
- window.applyBreaks=()=>{const t=$('breakText').innerText;dialog.close();change(()=>{if(tab==='Bars')o.captionMode='Manual';o.text=t;o.runs=[];delete o.wordPoints;delete o.pieceStart})}
- if(stops.length)display();else window.addBreak()
+ dismissFloat()
+ const o=O(),bar=tab==='Bars',text=bar?splitCaption(o).text:o.text
+ const words=[...text.matchAll(/\S+/gu)]
+ if(words.length<2)return msg('Type at least two words to set a line break')
+ const gaps=words.slice(1).map((word,i)=>[words[i].index+words[i][0].length,word.index])
+ const stops=new Set(gaps.flatMap(([a,b],i)=>text.slice(a,b).includes('\n')?[i]:[]))
+ let single=false
+ const result=()=>{let i=0;return text.replace(/(\S)(\s+)(?=\S)/gu,(_,letter,space)=>letter+(stops.has(i++)?'\n':' ')+space.slice(1).replace(/\n/g,' '))}
+ show('Adjust lines','<p>Tap │ between words to start a new line. Tap again to join.</p><div class="breakChoices" id="breakChoices"></div><div id=breakText></div><div id=dividers></div>'+row(B('plus','Add break','addBreak()')+B('','Single line','clearBreaks()'))+row(B('','Cancel','dialog.close()')+B('check','Apply','applyBreaks()','primary')))
+ const preview=()=>{
+  $('breakText').textContent=result()
+  $('breakChoices').innerHTML=words.map((m,i)=>'<span>'+esc(m[0])+'</span>'+(i<gaps.length?B('',stops.has(i)?'↵':'│','toggleBreak('+i+')',stops.has(i)?'on':'','Break after '+m[0]):'')).join('')
+ }
+ const display=()=>{preview();$('dividers').innerHTML=[...stops].sort((a,b)=>a-b).map((n,i)=>row('<input aria-label="Break '+(i+1)+'" type=range min=1 max='+gaps.length+' value='+(n+1)+' oninput="moveBreak(this,+this.dataset.at,+this.value-1)" data-at="'+n+'" onchange="finishBreak()">'+B('x','','toggleBreak('+n+')','','Remove break'))).join('')}
+ window.moveBreak=(slider,old,n)=>{if(stops.has(n)){slider.value=old+1;return}stops.delete(old);stops.add(n);slider.dataset.at=n;preview()}
+ window.finishBreak=display
+ window.clearBreaks=()=>{single=true;stops.clear();display()}
+ window.toggleBreak=i=>{if(stops.has(i))stops.delete(i);else stops.add(i);single=!stops.size;display()}
+ window.addBreak=()=>{let at=gaps.map((_,j)=>j).filter(j=>!stops.has(j)).sort((a,b)=>Math.abs(a+1-words.length/2)-Math.abs(b+1-words.length/2))[0];if(at!=null)window.toggleBreak(at)}
+ window.applyBreaks=()=>{
+  dialog.close();change(()=>{
+   o.text=result()
+   if(bar){o.captionMode=single?'Single':'Manual';o.fitLines=true}
+   else{o.fitWidth=true;o.textWidth=1000;o.wrapBox=false}
+  })
+ }
+ display()
 }
 
 function selectTextLayers(){
@@ -313,14 +372,16 @@ function batchText(action){
  }})
 }
 function textRail(bar){
- const tabs=['Text','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?[]:['Shape','Position']),'Presets']
+ const tabs=['Text','│ │ Lines','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?[]:['Shape','Position']),'Presets']
  return '<div class="chips textRail">'+tabs.map(k=>B('',k,"jumpText('"+k+"')")).join('')+'</div>'
 }
 function jumpText(k){
+ if(k==='│ │ Lines')return breakPanel()
  let details=Array.from($('panel').querySelectorAll('details'))
  const find=s=>details.find(el=>el.firstChild.textContent.startsWith(s))
  let el=({Text:find('Words & lines'),Fill:$('fillStart'),Stroke:$('outlines'),Shadow:$('shadows'),Bars:find('Bar style'),BG:find('Text background'),Effects:$('looks'),Shape:find('Text lines'),Position:find('Precise'),Presets:find('Presets')})[k]
  if(!el)return
+ openSection(el)
  if(el.closest('#format'))$('format').open=true
  if(el.tagName==='DETAILS')el.open=true
  el.scrollIntoView({block:'start'})
