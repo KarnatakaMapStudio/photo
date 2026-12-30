@@ -149,22 +149,55 @@ function toolRail(){
 }
 let fontReady
 // Cache only the photo composition. Full-resolution export always draws originals.
-let photoCache
+let photoCache,blendCache,previewPass=null
+const reducedPhotos=new WeakMap()
+function previewSource(im){
+ if(!previewPass||Math.max(im.width,im.height)<=1280)return im
+ let reduced=reducedPhotos.get(im)
+ if(!reduced){
+  const factor=1120/Math.max(im.width,im.height)
+  reduced=surface(im.width*factor,im.height*factor)
+  reduced.getContext('2d').drawImage(im,0,0,reduced.width,reduced.height)
+  reducedPhotos.set(im,reduced)
+ }
+ return reduced
+}
+function releaseMasks(){
+ if(!blendCache)return
+ for(const entry of blendCache.entries)if(entry)entry.mask.width=entry.tile.width=0
+ blendCache=null
+}
+function makeBlendKey(q,fast){
+ return JSON.stringify([p.id,p.creative,p.layout,p.family,p.variant,p.gap,p.radius,p.shape,p.fadePower,p.fadeWidth,p.fadeSoft,p.singleFade,
+ p.feather,p.mixMode,p.mixAngle,p.mixWidth,p.mixPos,h,q.canvas.width,q.canvas.height,fast,
+ p.photos.map(f=>[f.frameW,f.frameH,f.fadeWidth,f.fadePower,f.fadeSoft])])
+}
 function previewPhotos(c,w,d){
  const {top,bottom,layers,shades,...layout}=p
- const key=JSON.stringify([layout,w,d,Y,h])
+ const fast=!!(rangeGesture||pinch||drag?.moved&&(drag.frame||drag.f===F()))
+ const budget=p.creative==='Mix'&&[4,6].includes(p.mixMode)?Math.min(1,Math.sqrt(3600000/(w*d*p.photos.length))):1
+ const factor=Math.min(budget,fast?540/Math.max(w,d):1)
+ const cw=Math.round(w*factor),ch=Math.round(d*factor)
+ const key=JSON.stringify([layout,cw,ch,Y,h])
  if(photoCache?.key!==key){
   const base=photoCache?.base||document.createElement('canvas')
-  base.width=w;base.height=d
   const q=base.getContext('2d')
-  q.setTransform(c.getTransform())
-  q.imageSmoothingQuality='medium'
-  composePhotos(q)
+  if(base.width!==cw||base.height!==ch){base.width=cw;base.height=ch}
+  else{q.resetTransform();q.clearRect(0,0,cw,ch)}
+  const matrix=c.getTransform()
+  q.setTransform(matrix.a*cw/w,0,0,matrix.d*ch/d,0,matrix.f*ch/d)
+  q.imageSmoothingQuality=fast?'low':'medium'
+  if(seamActive()){
+   const token=makeBlendKey(q,fast)
+   if(blendCache?.token!==token){releaseMasks();blendCache={token,entries:[]}}
+  }else releaseMasks()
+  previewPass={fast,entries:blendCache?.entries}
+  try{composePhotos(q)}finally{previewPass=null}
   photoCache={key,base,boxes}
  }
  boxes=photoCache.boxes
  c.save()
  c.resetTransform()
- c.drawImage(photoCache.base,0,0)
+ c.drawImage(photoCache.base,0,0,w,d)
  c.restore()
 }

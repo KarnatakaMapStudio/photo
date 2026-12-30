@@ -22,7 +22,7 @@ function collageBackdrop(c){
   const y=(h-d)/2+clampAt(p.bgPanY,-1,1)*(d-h-2*pad)/2
   c.save();c.globalAlpha=clampAt(p.bgFade,0,100)/100
   if(blur)c.filter='blur('+blur*Math.abs(c.getTransform().a)+'px)'
-  c.drawImage(im,x,y,w,d);c.restore()
+  c.drawImage(previewSource(im),x,y,w,d);c.restore()
  }
  c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,h,90,false,500,h/2):p.bg
  c.fillRect(0,0,1000,h);c.restore()
@@ -96,7 +96,7 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
  if(!seamActive()||w<=0||d<=0)return false
  const f=p.photos[i],value=k=>p.singleFade?f[k]??p[k]:p[k]
  const power=(value('fadePower')??100)/100,width=value('fadeWidth')??52,soft=value('fadeSoft')??75
- const z=Math.hypot(c.getTransform().a,c.getTransform().b),q=Math.min(z,900/Math.max(1000,h))
+ const z=Math.hypot(c.getTransform().a,c.getTransform().b),q=Math.min(z,(previewPass?(previewPass.fast?180:420):900)/Math.max(1000,h))
  const cols=Math.ceil(1000*q),rows=Math.ceil(h*q)
  const passes=1+Math.round(soft/50),r=Math.round(Math.min(w,d,Math.min(1000,h)/Math.sqrt(p.photos.length))*q*.0026*width/Math.sqrt(passes))
  const margin=r*passes+2
@@ -104,7 +104,16 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
  if(tiled){l=Math.max(0,l);t=Math.max(0,t);endX=Math.min(cols,endX);endY=Math.min(rows,endY)}
  const W=endX-l,H=endY-t
  if(W<1||H<1)return false
- const mask=surface(W,H),m=mask.getContext('2d',{willReadFrequently:true})
+ const left=l/q-x,top=t/q-y,sw=W/q,sh=H/q
+ const cache=previewPass?.entries
+ const id=cache&&JSON.stringify([f,x,y,w,d,s,round,z])
+ const entry=cache?.[i]
+ if(entry&&entry.id===id){c.drawImage(entry.tile,l/q,t/q,sw,sh);return true}
+ // Shared masks depend on the layout and neighbouring masks, never on crop.
+ let mask=entry?.mask
+ if(!mask){
+ mask=surface(W,H)
+ const m=mask.getContext('2d',{willReadFrequently:true})
  m.setTransform(q,0,0,q,-l,-t)
  if(path)m.clip(path)
  m.translate(x,y);shape(m,w,d,s,round);m.fillRect(0,0,w,d)
@@ -122,8 +131,9 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
   data[n]=v
  }
  m.putImageData(pixels,0,0)
- const left=l/q-x,top=t/q-y,sw=W/q,sh=H/q
- const tile=surface(sw*z,sh*z),g=tile.getContext('2d')
+ }
+ const tile=entry?.tile||surface(sw*z,sh*z),g=tile.getContext('2d')
+ if(entry){g.globalCompositeOperation='source-over';g.clearRect(0,0,tile.width,tile.height)}
  g.imageSmoothingQuality=c.imageSmoothingQuality
  g.scale(tile.width/sw,tile.height/sh);g.translate(-left,-top)
  // Reflect just the overhang instead of zooming the user's crop.
@@ -133,7 +143,9 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
   picture(g,f,w,d,'Rectangle',0);g.restore()
  }
  g.resetTransform();g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,tile.width,tile.height)
- c.drawImage(tile,l/q,t/q,sw,sh);tile.width=mask.width=0
+ c.drawImage(tile,l/q,t/q,sw,sh)
+ if(cache)cache[i]={mask,tile,id}
+ else tile.width=mask.width=0
  return true
 }
 

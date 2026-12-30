@@ -23,7 +23,7 @@ else{let n=s=='Diamond'?4:s=='Star'?10:6;for(let i=0;i<n;i++){let t=i*Math.PI*2/
 else c.roundRect(0,0,w,h,Math.min(w/2,h/2,r));c.closePath();c.clip()}
 function picture(c,f,w,h,s,r){let im=pics[f.id];if(!im?.naturalWidth)return
 c.save();shape(c,w,h,s,r);c.translate(w/2,h/2);let a=f.r*Math.PI/180,b=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a)),z=Math.max((w*b+h*d)/im.width,(h*b+w*d)/im.height)*f.z
-c.rotate(a);c.scale(f.flip,f.fy);let W=im.width*z,H=im.height*z;if(f.brightness!=null&&[f.brightness,f.contrast,f.saturation,f.mono,f.warmth].join()!= '100,100,100,0,0')c.filter=`brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturation}%) sepia(${f.warmth}%) grayscale(${f.mono}%)`;c.drawImage(im,-W/2+f.dx*(W-w*b-h*d)/2,-H/2+f.dy*(H-h*b-w*d)/2,W,H);c.restore()}
+c.rotate(a);c.scale(f.flip,f.fy);let W=im.width*z,H=im.height*z;if(f.brightness!=null&&[f.brightness,f.contrast,f.saturation,f.mono,f.warmth].join()!= '100,100,100,0,0')c.filter=`brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturation}%) sepia(${f.warmth}%) grayscale(${f.mono}%)`;c.drawImage(previewSource(im),-W/2+f.dx*(W-w*b-h*d)/2,-H/2+f.dy*(H-h*b-w*d)/2,W,H);c.restore()}
 function gradient(c,a,b,w){let g=c.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,a);g.addColorStop(1,b);return g}
 const segment=new Intl.Segmenter('kn',{granularity:'grapheme'})
 function lettering(c,o,bar=false,measure=false){
@@ -118,7 +118,7 @@ c.restore();return [W,H]}
 let previewFrame=null
 function queueDragPreview(){
  if(previewFrame!==null)return
- previewFrame=requestAnimationFrame(()=>{previewFrame=null;if(drag||pinch)render()})
+ previewFrame=requestAnimationFrame(()=>{previewFrame=null;if(drag||pinch||rangeGesture)render()})
 }
 let handles=null;function render(out=C,res=1200){if(out===C){
  if(previewFrame!==null){cancelAnimationFrame(previewFrame);previewFrame=null}
@@ -173,7 +173,29 @@ new ResizeObserver(fit).observe($('stage'))
 
 const L=()=>p.layers[sel],F=()=>p.photos[ix],O=()=>tab=='Shade'?shadeCurrent():tab=='Bars'?p[barKey]:['Photos','Crop'].includes(tab)?F():tab=='Collage'?p:L()
 function remember(){undo.push(copy(p));if(undo.length>45)undo.shift();redo=[];dirty=true}
-function change(fn,redraw=true){remember();fn();update(redraw)}
+// A slider gesture is one edit, even if the browser sends many input events.
+let rangeGesture=null,rangeEvent=null
+document.addEventListener('input',e=>{
+ if(e.target.type!=='range'||!['Collage','Crop','Photos'].includes(tab)||!e.target.closest('#panel'))return
+ rangeEvent=e.target
+},true)
+document.addEventListener('input',()=>{rangeEvent=null})
+function finishRange(){
+ if(!rangeGesture)return
+ rangeGesture=null;rangeEvent=null
+ update(false)
+}
+document.addEventListener('change',e=>{if(e.target===rangeGesture)finishRange()},true)
+document.addEventListener('pointercancel',finishRange,true)
+document.addEventListener('pointerdown',e=>{if(rangeGesture&&e.target!==rangeGesture)finishRange()},true)
+document.addEventListener('focusout',e=>{if(e.target===rangeGesture)finishRange()},true)
+function change(fn,redraw=true){
+ if(rangeEvent&&!redraw){
+  if(rangeGesture!==rangeEvent){rangeGesture=rangeEvent;remember();clearTimeout(timer)}
+  rangeEvent=null;fn();queueDragPreview();return
+ }
+ remember();fn();update(redraw)
+}
 function update(redraw=true){if(redraw)ui();render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
 function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
@@ -275,7 +297,7 @@ C.onpointerdown=e=>{
 if(paintSession||clean)return
 pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
  fingers.set(e.pointerId,e);C.setPointerCapture(e.pointerId)
- if(fingers.size>1){if(drag?.barBox){drag.pinchSpan=span();drag.start=drag.f.size;drag.first=drag.f.firstSize||drag.start;drag.second=drag.f.secondSize||drag.start;return}if(!pinch&&F()&&tab=='Crop'){remember();pinch={start:span(),z:F().z};drag=null}return}
+ if(fingers.size>1){if(drag?.barBox){drag.pinchSpan=span();drag.start=drag.f.size;drag.first=drag.f.firstSize||drag.start;drag.second=drag.f.secondSize||drag.start;return}if(!pinch&&F()&&tab=='Crop'){clearTimeout(swapTimer);remember();pinch={start:span(),z:F().z};drag=null}return}
 }
 if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){onBar(e,x,y);return}
 if(lineGrab(e,x,y))return
@@ -298,7 +320,7 @@ drag={x,y,f:L(),resize:type=='resize',rotate:type=='rotate',r:L().r,start:L().w|
 const textOnly=writing()
 let i=bounds.findLastIndex((b,i)=>b&&(!textOnly||!['Overlay','Map'].includes(p.layers[i].kind))&&!p.layers[i].locked&&Math.abs(x-b[0])<b[2]/2+10&&Math.abs(y-b[1])<b[3]/2+10)
 if((textOnly||tab==='Map')&&i<0)return
-if(!textOnly&&tab!=='Map')ensureSheet()
+if(!textOnly&&tab!=='Map'&&tab!=='Collage'&&tab!=='Crop')ensureSheet()
 if(i>=0){
  sel=i;tab=L().kind
  const now=Date.now()
@@ -306,15 +328,18 @@ if(i>=0){
  lastTextTap={obj:L(),time:now}
 }else{
  sel=-1
+ // Frame paths and pointer coordinates both use the 1000-unit design space.
+ ctx.save();ctx.resetTransform()
  const hit=boxes.findLastIndex(([a,b,w,d,path])=>ctx.isPointInPath(path,x,y))
+ ctx.restore()
  if(hit<0){render();return}
  ix=hit;if(!F())return
- if(tab==='Collage'&&section==='Free'&&p.creative==='Free'){
+ if(tab==='Collage'&&p.creative==='Free'){
   const [a,b,w,d]=boxes[ix]
   drag={x,y,f:F(),frame:true,a:(a+w/2)/1000,b:(b+d/2)/h}
   C.setPointerCapture(e.pointerId);ui();return
  }
- tab='Crop';swapTimer=setTimeout(swapMenu,540)
+ tab='Crop';photoMode='Crop';swapTimer=setTimeout(swapMenu,540)
 }
 let f=L()||F();if(f?.fixedPos){ui();render();return}drag={x,y,f,a:f.x??f.dx,b:f.y??f.dy,group:p.layers.filter(v=>v.group&&!v.locked&&!v.fixedPos&&v!=f&&(!writing()||v.kind!=='Overlay')).map(v=>[v,v.x,v.y])};C.setPointerCapture(e.pointerId);ui();render()}
 C.onpointermove=e=>{
@@ -322,7 +347,7 @@ if(fingers.has(e.pointerId))fingers.set(e.pointerId,e)
 if(pinch&&F()){F().z=Math.min(6,Math.max(1,Math.round(100*pinch.z*span()/pinch.start)/100));queueDragPreview();return}
 if(!drag)return
 let [x,y]=pos(e),{a,b,f,group}=drag,dx=x-drag.x,dy=y-drag.y
-if(!drag.moved){if(!drag.pinchSpan&&Math.hypot(dx,dy)<(drag.wrap?3500/Math.max(120,C.clientWidth||320):3))return;lastTextTap=null;remember();drag.moved=true}
+if(!drag.moved){if(!drag.pinchSpan&&Math.hypot(dx,dy)<(drag.wrap?3500/Math.max(120,C.clientWidth||320):3))return;lastTextTap=null;clearTimeout(swapTimer);remember();drag.moved=true}
 if(drag.wrap){
  const delta=(dx*Math.cos(drag.angle)+dy*Math.sin(drag.angle))*drag.wrap*2/f.sx
  const next=clampAt(Math.round(drag.start+delta),100,1000)
@@ -355,7 +380,19 @@ if(drag.rotate){f.r=Math.round(drag.r+180/Math.PI*(Math.atan2(y-drag.cy,x-drag.c
 if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));queueDragPreview();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>pref('snap')&&Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
 if(L()){f.x=snap(a+dx/1000);f.y=snap(b+dy/h);if(pref('snap'))for(let k of ['x','y']){let a=p.layers.filter(v=>v!==f&&!v.hidden&&!v.group).map(v=>v[k]);for(let x of a){if(Math.abs(f[k]-x)<.009)f[k]=x;for(let y of a)if(x!==y&&Math.abs(f[k]-(x+y)/2)<.007)f[k]=(x+y)/2}}
 if(f.group)for(let [v,j,k] of group){v.x=j+f.x-a;v.y=k+f.y-b}}
-else{let r=f.r*Math.PI/180;f.dx=clamp(a+f.flip*(dx*Math.cos(r)+dy*Math.sin(r))*2/boxes[ix][2]);f.dy=clamp(b+f.fy*(dy*Math.cos(r)-dx*Math.sin(r))*2/boxes[ix][3])}
+else{
+ const im=pics[f.id],box=boxes[ix]
+ if(!im||!box)return
+ const r=f.r*Math.PI/180,cos=Math.cos(r),sin=Math.sin(r)
+ const w=box[2]*Math.abs(cos)+box[3]*Math.abs(sin),d=box[3]*Math.abs(cos)+box[2]*Math.abs(sin)
+ const scale=Math.max(w/im.width,d/im.height)*f.z
+ const extraX=im.width*scale-w,extraY=im.height*scale-d
+ if(extraX<=.01&&extraY<=.01&&!drag.hinted){
+  drag.hinted=true;msg('Pinch to zoom, then drag to reposition')
+ }
+ if(extraX>.01)f.dx=clamp(a+f.flip*(dx*cos+dy*sin)*2/extraX)
+ if(extraY>.01)f.dy=clamp(b+f.fy*(dy*cos-dx*sin)*2/extraY)
+}
 queueDragPreview()}
 C.oncontextmenu=e=>e.preventDefault()
 C.onlostpointercapture=e=>{pendingRemove=null;clearTimeout(swapTimer);release(e);let m=drag?.moved;drag=null;if(m)update();else render()}
@@ -380,7 +417,7 @@ return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
 for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
 for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
