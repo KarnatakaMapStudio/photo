@@ -178,3 +178,22 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
 #modal .mapChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
 #modal .mapChoices~select{display:block;width:100%;max-width:100%;margin-bottom:12px}
 #panel #actualSize{display:block;min-height:1.5em;margin:4px 0}
+.themeDot{width:17px;height:17px;display:inline-block;border-radius:50%;border:1px solid var(--line)}
+#modal .settingLine{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-bottom:1px solid var(--line);gap:8px}
+#modal .settingLine input{width:20px;height:20px;accent-color:var(--a)}
+#floatBar{position:fixed;z-index:12;background:var(--paper);border:1px solid var(--line);border-radius:15px;box-shadow:0 4px 16px #0002;display:flex;align-items:center;width:min(360px,97vw);padding:3px}
+#floatBar[hidden],body.landing #floatBar,body.full #floatBar,body:has(#paintSheet,#fontSheet) #floatBar{display:none}
+#floatBar button{border:0;background:transparent;font:600 clamp(9px,2.7vw,11px) system-ui;padding:2px 0;gap:3px;min-width:0;min-height:44px;flex:1;flex-direction:column}
+#floatBar button:nth-child(5){flex:1.35}
+#floatBar button svg{height:17px;width:17px}
+#floatBar span{padding:12px 4px;cursor:grab;touch-action:none}
+#panel .chipline button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#panel [id=previewToggle]{min-height:36px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.compare canvas{display:block;width:100%;margin-top:8px}
+#breakText{white-space:pre-line;text-align:center;font:600 20px/1.6 'Anek Kannada',sans-serif;background:var(--field);padding:14px;border-radius:12px}
+.fontStar{padding:8px 10px;font-size:21px;color:var(--a)}
+#panel .textRail{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:none;padding:4px 0 8px}
+#panel .textRail button{flex:none;padding:6px 12px;min-height:36px;font-size:13px}
+#panel details{min-width:0}
+#panel .settingLine{gap:8px}

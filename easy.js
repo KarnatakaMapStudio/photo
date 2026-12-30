@@ -35,13 +35,15 @@ function drawFonts(){
  const {o}=fontView
  const installed=[...fonts,...Object.keys(custom)]
  const previous=(localStorage.recentFamilies||'').split('|').filter(v=>installed.includes(v))
- const names=[...new Set([o.font,...previous,...Object.keys(custom),...kannadaFamilies,...fonts])]
+ const favourites=(localStorage.starFonts||'').split('|').filter(v=>installed.includes(v))
+ const names=[...new Set([o.font,...favourites,...previous,...Object.keys(custom),...kannadaFamilies,...fonts])]
  const list=$('families')
- list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small>'+esc(k.replace(/^Imported /,''))+'</small></button>').join('')
+ list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small><span role="button" aria-label="Favourite font" class=fontStar>'+(favourites.includes(k)?'★':'☆')+'</span>'+esc(k.replace(/^Imported /,''))+'</small></button>').join('')
  list.onclick=e=>{
   const b=e.target.closest('button')
   if(!b||o!==O()||o.locked)return
   const k=b.dataset.key
+  if(e.target.closest('.fontStar')){localStorage.starFonts=(favourites.includes(k)?favourites.filter(a=>a!==k):[k,...favourites]).join('|');drawFonts();return}
   if(k!==o.font){set('font',k,false);localStorage.recentFamilies=[...new Set([k,...(localStorage.recentFamilies||'').split('|')])].slice(0,5).join('|')}
   for(const el of list.children){
    el.classList.toggle('on',el===b)
@@ -157,7 +159,7 @@ function previewPhotos(c,w,d){
   const q=base.getContext('2d')
   q.setTransform(c.getTransform())
   q.imageSmoothingQuality='medium'
-  creativeCells(q)
+  composePhotos(q)
   photoCache={key,base,boxes}
  }
  boxes=photoCache.boxes

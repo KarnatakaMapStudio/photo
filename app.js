@@ -28,28 +28,28 @@ function gradient(c,a,b,w){let g=c.createLinearGradient(-w/2,0,w/2,0);g.addColor
 const segment=new Intl.Segmenter('kn',{granularity:'grapheme'})
 function lettering(c,o,bar=false,measure=false){
 if(!o.text)return [0,0];prep(o)
-let size=o.size,lines=[[]],width=0,max=1000-2*o.pad-2*(o.stroke+o.outer),step=size*o.line,as=0,de=0
+let size=o.size,lines=[[]],width=0,max=Math.max(10,(bar?1000:o.textWidth||1000)-2*o.pad-2*strokeTotal(o)),step=size*o.line,as=0,de=0
 function font(f){c.font=(o.italic?'italic ':'')+f.weight+' '+f.size+'px "'+f.font+'","Anek Kannada",sans-serif';c.letterSpacing=o.space+'px';c.wordSpacing=o.word+'px'}
 let units=[]
 for(let {segment:t,index:j} of segment.segment(o.text)){
 let prev=units.at(-1)
-if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
+if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!o.wave&&!o.perspective&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
 else units.push({t,j})}
 for(let {t,j} of units){
 if(t=='\n'){lines.push([]);width=0;continue}
 let f=o;for(let r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
 if(legacy(f.font)){if(/[ಀ-೿]/.test(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
 font(f);let m=c.measureText(t)
-if(!(bar&&o.fitLines)&&m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
+if(!(bar?o.fitLines:o.fitWidth)&&m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
 for(let seg of segments){let end=seg.index+seg.segment.length;if(c.measureText(t.slice(0,end)).width>max&&cut)break;if(!t.slice(0,end).endsWith("್"))cut=end}
 if(cut&&cut<t.length){units.splice(units.findIndex(u=>u.j===j)+1,0,{t:t.slice(cut),j:j+cut});t=t.slice(0,cut);m=c.measureText(t)}}let w=m.width;as=Math.max(as,m.actualBoundingBoxAscent);de=Math.max(de,m.actualBoundingBoxDescent);step=Math.max(step,f.size*o.line)
-if(width+w>max&&width&&!(bar&&o.fitLines)){lines.push([]);width=0}
-lines.at(-1).push({t,f,w});width+=w}
-let widths=lines.map(l=>l.reduce((a,b)=>a+b.w,0)),W=bar?1000:Math.max(...widths)+2*o.pad,A=Math.max(as,size*.58),E=Math.max(de,o.under?size*.15:0),pad=o.pad+o.stroke+o.outer
+if(width+w>max&&width&&!(bar?o.fitLines:o.fitWidth)){lines.push([]);width=0}
+lines.at(-1).push({t,f,w,j});width+=w}
+let widths=lines.map(l=>l.reduce((a,b)=>a+b.w,0)),W=bar?1000:(o.fitWidth?Math.min(max,Math.max(...widths)):Math.max(...widths))+2*o.pad,A=Math.max(as,size*.58),E=Math.max(de,o.under?size*.15:0),pad=o.pad+strokeTotal(o)
 step=Math.max(step,A+E);let H=Math.ceil(step*(lines.length-1)+A+E+2*pad)
 if(measure)return [W,H,Math.max(...widths)+2*pad]
 c.save();c.lineJoin='round'
-if(!bar){
+if(!bar&&!o.eachLine){
  let left=0,right=0,top=0,bottom=0
  lines.forEach((l,j)=>{
   let [x,y]=o.offsets?.[j]||[0,0],bend=(o.curve||0)*widths[j]/500
@@ -59,36 +59,48 @@ if(!bar){
  c.save();c.translate((left+right)/2,(top+bottom)/2)
  textBack(c,o,W+right-left+2*((o.padX??o.pad)-o.pad),H+bottom-top+2*((o.padY??o.pad)-o.pad));c.restore()
 }
+let wordIndex=-1
 lines.forEach((l,i)=>{
-let avail=bar?max:W-2*o.pad,w=widths[i],x=o.align=='left'||o.align=='justify'?-avail/2:o.align=='right'?avail/2-w:-w/2,y=-H/2+pad+A+i*step,spaces=l.filter(e=>e.t==' ').length
+c.save();let avail=bar?max:W-2*o.pad,w=widths[i],x=o.align=='left'||o.align=='justify'?-avail/2:o.align=='right'?avail/2-w:-w/2,y=-H/2+pad+A+i*step,spaces=l.filter(e=>e.t==' ').length
 if(!bar){
  const shift=o.offsets?.[i]||[0,0];x+=shift[0];y+=shift[1]
- if(c===ctx&&o.lineMove&&L()===o&&tab==='Text'&&!o.locked)moveLine(c,o,i,x-30,y-A/2)
+ if(o.eachLine){c.save();c.translate(x+w/2,y+(E-A)/2);textBack(c,o,w+2*(o.padX??o.pad),A+E+2*(o.padY??o.pad));c.restore()}
+ if((o.equalLines||o.fitWidth)&&w){let scale=o.equalLines?avail/w:Math.min(1,avail/w);let base=o.align==='left'?-avail/2:o.align==='right'?avail/2:0;c.translate(base,0);c.scale(scale,1);c.translate(-base,0)}
+ if(c===ctx&&!o.moveWords&&o.lineMove&&L()===o&&tab==='Text'&&!o.locked)moveLine(c,o,i,x-30,y-A/2)
 }
 const startX=x,lineW=Math.max(1,w)
-for(let e of l){let {t,f,w}=e;font(f);c.save();c.globalAlpha*=o.ink/100;c.fillStyle=inkPaint(c,o,f,W,H,y,A,E);relief(c,o,t,x,y)
+let inWord=false
+for(let e of l){let {t,f,w}=e;font(f);c.save()
+ if(!bar&&t.trim()){
+  if(!inWord)wordIndex++
+  const [dx,dy]=o.wordPoints?.[wordIndex]||[0,0];c.translate(dx,dy)
+  if(!inWord&&c===ctx&&o.moveWords&&L()===o&&tab==='Text'&&!o.locked)moveLine(c,o,wordIndex,x,y-A-15,true)
+  inWord=true
+ }else inWord=false
+ if(!bar&&(o.wave||o.perspective)){
+  let u=(x+w/2-startX)/lineW
+  c.translate(x+w/2,y+(o.wave||0)*Math.sin(u*2*Math.PI));c.scale(1,1+(o.perspective||0)/100*(2*u-1));c.translate(-x-w/2,-y)
+ }
+ c.globalAlpha*=o.ink/100;c.fillStyle=(f!==o&&f.color!==o.color?f.color:inkPaint(c,o,f,W,H,y,A,E));relief(c,o,t,x,y)
 if(!bar&&o.curve){
  const u=(x+w/2-startX)/lineW*2-1,k=o.curve*lineW/500
  c.translate(x+w/2,y+k*(1-u*u));c.rotate(Math.atan(-4*k*u/lineW));c.translate(-x-w/2,-y)
 }else if(!bar&&['Arc','Circle'].includes(o.effect)){let rad=o.effect=='Circle'?Math.max(110,widths[i]/6):430,a=(x+w/2)/rad;c.translate(rad*Math.sin(a),y+rad*(1-Math.cos(a))-(o.effect=='Circle'?rad:40));c.rotate(a);c.translate(-x-w/2,-y)}
-if(['3D','Long shadow'].includes(o.effect)){c.save();c.fillStyle=o.shade;for(let k=o.effect=='3D'?o.depth*2:o.depth*7;k>0;k--)c.fillText(t,x+k,y+k);c.restore()}
-let angle=o.direction*Math.PI/180,scale=c.getTransform().a
-c.shadowColor=(o.effect=='Neon'?f.color:o.shade)+Math.round(o.shadeAlpha*2.55).toString(16).padStart(2,'0');c.shadowBlur=Math.abs(scale)*(['Glow','Neon'].includes(o.effect)?25:o.blur);c.shadowOffsetX=o.shadow*Math.cos(angle)*scale;c.shadowOffsetY=o.shadow*Math.sin(angle)*scale
-for(let [a,b] of [[o.outer?o.outer+o.stroke:0,o.edge],[o.stroke,o.outline]])if(a){c.save();c.globalAlpha*=o.strokeAlpha/100;c.strokeStyle=o.effect=='Golden border'?fillGradient(c,metallic['Golden shine'],W,A+E,90,false,0,y+(E-A)/2):b;c.lineWidth=a*2;c.strokeText(t,x,y);c.restore();c.shadowColor='transparent'}
-c.fillText(t,x,y);if(['Diamond','Glitter'].includes(o.effect)){c.save();c.shadowColor='transparent';c.fillStyle='#fff';for(let j=0;j<Math.floor(w/16);j++){let xx=x+((j*29+7)%w),yy=y-A*((j*13%17)/17);c.fillRect(xx-2,yy,5,1);c.fillRect(xx,yy-2,1,5)}c.restore()}if(o.under)c.fillRect(x,y+f.size*.08,w,f.size*.052);if(o.strike)c.fillRect(x,y-f.size*.29,w,f.size*.05)
+if(['3D','Long shadow'].includes(o.effect)){c.save();c.fillStyle=o.shade;for(let k=o.effect=='3D'?o.depth*2:o.depth*7;k>0;k--){const a=(o.depthAngle??45)*Math.PI/180;c.fillText(t,x+k*1.414*Math.cos(a),y+k*1.414*Math.sin(a))};c.restore()}
+glyph(c,o,f,t,x,y,w,A,E);if(['Diamond','Glitter'].includes(o.effect)){c.save();c.shadowColor='transparent';c.fillStyle='#fff';for(let j=0;j<Math.floor(w/16);j++){let xx=x+((j*29+7)%w),yy=y-A*((j*13%17)/17);c.fillRect(xx-2,yy,5,1);c.fillRect(xx,yy-2,1,5)}c.restore()}if(o.under)c.fillRect(x,y+f.size*.08,w,f.size*.052);if(o.strike)c.fillRect(x,y-f.size*.29,w,f.size*.05)
 c.restore();x+=w+(o.align=='justify'&&i<lines.length-1&&spaces&&t==' '?(avail-widths[i])/spaces:0)
-}})
+}c.restore()})
 c.restore();return [W,H]}
 let handles=null;function render(out=C,res=1200){if(out===C){lineDots=[];barRects={}}
 let c=out.getContext('2d'),im=pics[p.photos[0]?.id],rot=p.photos[0]?.r%180==90,ratio=(p.ratio=='Custom'?p.custom:0)||ratios[p.ratio]||(im?(rot?im.height/im.width:im.width/im.height):1)
-defaults12();h=1000/ratio;Y=p.top.text&&!p.top.hiddenBar?p.top.height:0;let bot=p.bottom.text&&!p.bottom.hiddenBar?p.bottom.height:0;let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
+defaults12();h=1000/ratio;Y=heightFor(c,p.top);let bot=heightFor(c,p.bottom);let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
 let ow=Math.round(1000*z),oh=Math.round(total*z);if(out===C)lastSize={total,original:im?(rot?im.height:im.width):1080};out.width=ow;out.height=oh;c.scale(out.width/1000,out.height/total);c.imageSmoothingQuality=out===C?'medium':'high';c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,total,90,false,500,total/2):p.bg;c.fillRect(0,0,1000,total);c.save();c.translate(0,Y);c.beginPath();c.rect(0,0,1000,h);c.clip()
-if(out===C)previewPhotos(c,ow,oh);else creativeCells(c)
+if(out===C)previewPhotos(c,ow,oh);else composePhotos(c)
 shadePaint(c);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
 function draw(x,y){c.save();c.translate(x,y);c.globalAlpha=o.opacity/100;c.rotate(o.r*Math.PI/180);c.transform(o.sx*o.flip,0,o.skew/100,o.sy,0,0)
 let W=o.w,H=W*pics[o.id]?.height/pics[o.id]?.width
 if(o.kind==='Map')H=drawMap(c,o);else if(o.kind=='Overlay'){c.save();c.translate(-W/2,-H/2);picture(c,{...photo(o.id)},W,H,o.shape,o.round);c.restore()}else [W,H]=lettering(c,o)
-if(out===C&&i===sel&&!drag&&!(tab==='Text'&&o.lineMove)&&o.mode=='Single'&&!o.locked){
+if(out===C&&!clean&&pref('handles')&&i===sel&&!o.fixedPos&&!drag&&!(tab==='Text'&&(o.lineMove||o.moveWords))&&o.mode=='Single'&&!o.locked){
  let m=c.getTransform(),map=(u,v)=>[(m.a*u+m.c*v+m.e)*1000/out.width,(m.b*u+m.d*v+m.f)*total/out.height-Y]
  handles={resize:map(W/2,H/2),rotate:map(W/2,-H/2)}
  if(handles.rotate[1]<20||handles.rotate[0]>980)handles.rotate=map(-W/2,-H/2)
@@ -111,8 +123,8 @@ if(out===C&&i===sel&&!drag&&!(tab==='Text'&&o.lineMove)&&o.mode=='Single'&&!o.lo
 bounds[i]=[x,y,W*o.sx,H*o.sy];c.restore()}
 if(o.mode=='Grid'||o.mode=='Diagonal'){for(let y=0;y<=h+o.gap;y+=o.gap)for(let x=0;x<=1000+o.gap;x+=o.gap)draw(x+o.x*o.gap-(y/o.gap%2)*o.gap/2,y+o.y*o.gap)}
 else draw(o.x*1000,o.y*h)})
-if(out===C){guideLines(c);markLines(c)}c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
-if(out===C&&tab=='Crop'&&boxes[ix]){let [x,y,w,d,path]=boxes[ix];c.save();c.translate(0,Y);c.clip(path);c.strokeStyle='rgba(255,255,255,.62)';c.lineWidth=1.6;c.beginPath();for(let k of [1/3,2/3]){c.moveTo(x+w*k,y);c.lineTo(x+w*k,y+d);c.moveTo(x,y+d*k);c.lineTo(x+w,y+d*k)}c.stroke();c.restore()}if(out===C){fit();let d=$('dims');if(d)d.textContent=(p.ratio=='Custom'?Number(p.custom.toFixed(3))+':1':p.ratio)+' · '+out.width+' × '+out.height+' preview'}}
+if(out===C&&!clean){if(pref('guides'))guideLines(c);if(pref('handles'))markLines(c)}c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
+if(out===C&&!clean&&tab=='Crop'&&boxes[ix]){let [x,y,w,d,path]=boxes[ix];c.save();c.translate(0,Y);c.clip(path);c.strokeStyle='rgba(255,255,255,.62)';c.lineWidth=1.6;c.beginPath();for(let k of [1/3,2/3]){c.moveTo(x+w*k,y);c.lineTo(x+w*k,y+d);c.moveTo(x,y+d*k);c.lineTo(x+w,y+d*k)}c.stroke();c.restore()}if(out===C){fit();syncFloat();let d=$('dims');if(d)d.textContent=(p.ratio=='Custom'?Number(p.custom.toFixed(3))+':1':p.ratio)+' · '+out.width+' × '+out.height+' preview'}}
 function fit(){let s=$('stage'),z=zoom*Math.min((s.clientWidth-28)/C.width,(s.clientHeight-18)/C.height);C.style.width=Math.max(1,C.width*z)+'px';C.style.height=Math.max(1,C.height*z)+'px'}
 new ResizeObserver(fit).observe($('stage'))
 
@@ -120,15 +132,17 @@ new ResizeObserver(fit).observe($('stage'))
 const L=()=>p.layers[sel],F=()=>p.photos[ix],O=()=>tab=='Shade'?shadeCurrent():tab=='Bars'?p[barKey]:['Photos','Crop'].includes(tab)?F():tab=='Collage'?p:L()
 function remember(){undo.push(copy(p));if(undo.length>45)undo.shift();redo=[];dirty=true}
 function change(fn,redraw=true){remember();fn();update(redraw)}
-function update(redraw=true){if(redraw)ui();render();if(tab==='Bars')rememberBar(O());dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
+function update(redraw=true){if(redraw)ui();render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
-function go(t){let needsPaint=tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
+function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
 function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
  if(k==='size'){let delta=v-O().size;for(let field of ['firstSize','secondSize'])O()[field]=clampAt((O()[field]||O().size)+delta,12,250)}
  if(k==='color')O().firstInk=v
-}if(tab==='Bars'&&k==='fitLines')O().captionMode='Manual'
+}if(tab==='Text'&&v&&k==='moveWords')O().lineMove=false
+if(tab==='Text'&&v&&k==='lineMove')O().moveWords=false
+if(tab==='Bars'&&k==='fitLines')O().captionMode='Manual'
 if(tab==='Bars'&&k==='captionMode'&&v==='Two lines')O().firstInk??=O().color
-O()[k]=v;if(k==='pad'&&tab==='Text')O().padX=O().padY=v;if(k==="bg" &&O()===p)p.bgGrad=false;if(k=='text'){const label=document.querySelector('.fontpick .specimen');if(label)label.outerHTML=sampleHTML(O().font,v,O().weight);O().runs=[];O().hiddenBar=false};if(k=='layout')p.creative='Grid';if(k=='color'&&metallic[O().effect])O().effect='Plain';if(tab=='Bars')syncBars(O());if(k=='mode'){O().r=v=='Diagonal'?-35:0;O().x=v=='Corner'?.8:.5;O().y=v=='Corner'?.92:.5}},r)}
+O()[k]=v;if(k==='pad'&&tab==='Text')O().padX=O().padY=v;if(k==="bg" &&O()===p)p.bgGrad=false;if(k=='text'){delete O().pieceStart;delete O().wordPoints;const label=document.querySelector('.fontpick .specimen');if(label)label.outerHTML=sampleHTML(O().font,v,O().weight);O().runs=[];O().hiddenBar=false;const el=$('pieceOptions');if(el){const opened=el.firstChild.open;el.innerHTML=wordOptions(O(),tab==='Bars');el.firstChild.open=opened}};if(k=='layout')p.creative='Grid';if(k=='color'&&metallic[O().effect])O().effect='Plain';if(tab=='Bars')syncBars(O());if(k=='mode'){O().r=v=='Diagonal'?-35:0;O().x=v=='Corner'?.8:.5;O().y=v=='Corner'?.92:.5}},r)}
 function range(k,t,a,b,s=1){return H(`<output>${O()[k]}</output>${t}`)+`<input type=range min="${a}" max="${b}" step="${s}" value="${O()[k]}" oninput="this.previousElementSibling.firstChild.value=this.value;set('${k}',+this.value)">`}
 const options=(arr,v)=>arr.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join(''),select=(k,t,arr)=>H(t)+`<select onchange="set('${k}',${typeof arr[0]=='number'?'+':''}this.value,true)">${options(arr,O()[k])}</select>`,color=colorRow,toggle=(k,t,n)=>B(n,t,`set('${k}',!O().${k},true)`,O()[k]?'on':'',k),shapes=['Rectangle','Oval','Diamond','Heart','Hexagon','Star']
 function rememberColor(c){recent=[c,...recent.filter(x=>x!=c)].slice(0,14);try{localStorage.colors=JSON.stringify(recent)}catch{}}
@@ -145,8 +159,11 @@ function removeWords(){
  change(()=>{p.layers.splice(sel,1);sel=-1})
  $('side').scrollTop=0
 }
-function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else Object.assign(o,{blur:6,shadow:3});sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
-function styleOf(o){let a={};for(let k of [...Object.keys(style()),'italic','under','strike','bgGrad'])if(k!='runs')a[k]=o[k];return a}
+function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else{Object.assign(o,{blur:6,shadow:3});if(pref('reuse'))try{Object.assign(o,JSON.parse(localStorage.lastTextStyle||'{}'))}catch{}}sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
+function styleOf(o){
+ const exclude='kind text x y r sx sy flip skew group locked hidden mode runs offsets wordPoints lineMove moveWords fixedPos pieceStart pieceEnd shadeId'.split(' ')
+ return Object.fromEntries(Object.entries(o).filter(([k,v])=>!exclude.includes(k)&&typeof v!=='object'))
+}
 function preset(i){change(()=>Object.assign(O(),style(),[{color:'#ffdb36',stroke:6,size:88},{alpha:100,bg:'#c82033',size:56},{size:55,grad:true,end:'#fa9be3',blur:10},{size:86,stroke:5,weight:800},{space:5,size:48,blur:9,shadow:4}][i]))}
 function rich(){let t=$('words'),a=t.selectionStart,b=t.selectionEnd;if(a==b)return msg('Select words in the text box first');typeface($('rf').value);change(()=>O().runs.push({a,b,style:{font:$('rf').value,size:+$('rs').value,color:$('rc').value}}))}
 function editor(o,bar){
@@ -160,7 +177,7 @@ D('Font & spacing',select('weight','Weight',[100,200,300,400,500,600,700,800,900
 +D('Selected words',`<p>Set the style here, then highlight words above and apply. Editing the text clears word styles.</p><select id=rf>${options(fs,o.font)}</select><div class=row><input id=rs type=range min=12 max=200 value="${o.size}"><input type=hidden id=rc value="#ffcf35"><button id=wordSwatch style="background:#ffcf35;color:black" onclick="pickerPanel('wordColor')">Color ＋</button></div>`+row(B('','Apply','rich()')+B('','Clear',"set('runs',[],true)")))
 +D('Effects & outlines',range('stroke','Outline',0,18)+color('outline','Outline color')+range('outer','Second outline',0,15)+color('edge','Outer color')+range('shadow','Shadow distance',0,40)+range('direction','Direction',0,360)+range('blur','Blur',0,50)+color('shade','Shadow color'))
 
-+D('Presets & favorites','<div class="row wrap">'+['Thumbnail','News','Instagram','Meme','Cinema'].map((t,i)=>B('',t,`preset(${i})`)).join('')+'</div>'+row(B('','Copy style','clip=styleOf(O());msg("Style copied")')+B('','Paste style','if(clip)change(()=>Object.assign(O(),clip))'))+B('plus','Save favorite','styleList.push(styleOf(O()));localStorage.styles=JSON.stringify(styleList);ui()','wide')+styleList.map((v,i)=>B('','Favorite '+(i+1),`change(()=>Object.assign(O(),styleList[${i}]))`,'wide')).join(''))+'</details>'
++D('Presets & favorites',B('layers','Apply to selected layers','clip=styleOf(O());selectTextLayers()','wide')+'<div class="row wrap">'+['Thumbnail','News','Instagram','Meme','Cinema'].map((t,i)=>B('',t,`preset(${i})`)).join('')+'</div>'+row(B('','Copy style','clip=styleOf(O());msg("Style copied")')+B('','Paste style','if(clip)change(()=>Object.assign(O(),clip))'))+B('plus','Save favorite','styleList.push(styleOf(O()));localStorage.styles=JSON.stringify(styleList);ui()','wide')+styleList.map((v,i)=>B('','Favorite '+(i+1),`change(()=>Object.assign(O(),styleList[${i}]))`,'wide')).join(''))+'</details>'
 }
 function ratioUI(){return `<select aria-label="Aspect ratio" onchange="ratioChange(this.value)">${options([...Object.keys(ratios),'Custom'],p.ratio)}</select>`}
 function ratioChange(v){if(v=='Custom')return show('Custom ratio','<p>Enter the width and height proportions for the photo area.</p>'+row('<input type=number id=rw value=4> × <input type=number id=rh value=5>')+B('check','Apply',`let a=+$('rw').value,b=+$('rh').value;if(a>0&&b>0&&a/b>=.2&&a/b<=5){dialog.close();change(()=>{p.ratioSet=true;p.custom=a/b;p.ratio='Custom'})}else alert('Choose a ratio between 1:5 and 5:1')`,'primary wide'))
@@ -179,7 +196,7 @@ s=collage(n,addPhotos)
 s=photoPanel(f,addPhotos,n)
 }else if(tab=='Bars')s=editor(o,true)
 else if(tab=='Layers'){
-s+='<div class=layerRows>';s+=p.layers.map((v,i)=>row(B('',esc((v.text||(v.kind==='Overlay'?'Photo layer':v.kind)).slice(0,13)),`sel=${i};go(L().kind)`)+B(v.hidden?'eye-off':'eye','',`change(()=>p.layers[${i}].hidden=!p.layers[${i}].hidden)`,'','Visibility')+B(v.locked?'lock':'lock-open','',`change(()=>p.layers[${i}].locked=!p.layers[${i}].locked)`,'','Lock'))).reverse().join('')||'<p>Add text, a watermark or an overlay to manage layers here.</p>'
+s+=B('type','Select text layers','selectTextLayers()','wide')+'<div class=layerRows>';s+=p.layers.map((v,i)=>row(B('',esc((v.text||(v.kind==='Overlay'?'Photo layer':v.kind)).slice(0,13)),`sel=${i};go(L().kind)`)+B(v.hidden?'eye-off':'eye','',`change(()=>p.layers[${i}].hidden=!p.layers[${i}].hidden)`,'','Visibility')+B(v.locked?'lock':'lock-open','',`change(()=>p.layers[${i}].locked=!p.layers[${i}].locked)`,'','Lock'))).reverse().join('')||'<p>Add text, a watermark or an overlay to manage layers here.</p>'
 s+='</div>'+H('Link movement')+p.layers.map((v,i)=>`<label><input type=checkbox ${v.group?'checked':''} onchange="change(()=>p.layers[${i}].group=this.checked)"> ${esc((v.text||(v.kind==='Overlay'?'Photo layer':v.kind)).slice(0,16))}</label><br>`).join('')
 }else{
 let plus=tab==='Map'?'':B('plus',tab==='Overlay'?'Add Photo Layer':'Add '+tab.toLowerCase(),tab=='Overlay'?"pick('overlay')":`add('${tab}')`,'primary wide');s=''
@@ -210,7 +227,7 @@ C.onpointerup=e=>{
  if(tap&&tap.id===e.pointerId&&L()===tap.layer&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<10)removeWords()
 }
 C.onpointerdown=e=>{
-if(paintSession)return
+if(paintSession||clean)return
 pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
  fingers.set(e.pointerId,e);C.setPointerCapture(e.pointerId)
  if(fingers.size>1){if(drag?.barBox){drag.pinchSpan=span();drag.start=drag.f.size;drag.first=drag.f.firstSize||drag.start;drag.second=drag.f.secondSize||drag.start;return}if(!pinch&&F()&&tab=='Crop'){remember();pinch={start:span(),z:F().z};drag=null}return}
@@ -249,7 +266,7 @@ if(i>=0){
  }
  tab='Crop';swapTimer=setTimeout(swapMenu,540)
 }
-let f=L()||F();drag={x,y,f,a:f.x??f.dx,b:f.y??f.dy,group:p.layers.filter(v=>v.group&&!v.locked&&v!=f&&(!writing()||v.kind!=='Overlay')).map(v=>[v,v.x,v.y])};C.setPointerCapture(e.pointerId);ui();render()}
+let f=L()||F();if(f?.fixedPos){ui();render();return}drag={x,y,f,a:f.x??f.dx,b:f.y??f.dy,group:p.layers.filter(v=>v.group&&!v.locked&&!v.fixedPos&&v!=f&&(!writing()||v.kind!=='Overlay')).map(v=>[v,v.x,v.y])};C.setPointerCapture(e.pointerId);ui();render()}
 C.onpointermove=e=>{
 if(fingers.has(e.pointerId))fingers.set(e.pointerId,e)
 if(pinch&&F()){F().z=Math.min(6,Math.max(1,Math.round(100*pinch.z*span()/pinch.start)/100));render();return}
@@ -269,7 +286,7 @@ if(drag.barBox){
 if(drag.dot){
  const m=drag.dot.m,det=m.a*m.d-m.b*m.c
  if(!det)return
- f.offsets??=[];f.offsets[drag.dot.i]=[a+(m.d*dx-m.c*dy)*C.width/1000/det,b+(m.a*dy-m.b*dx)*C.width/1000/det]
+ let key=drag.dot.word?'wordPoints':'offsets';f[key]??=[];f[key][drag.dot.i]=[a+(m.d*dx-m.c*dy)*C.width/1000/det,b+(m.a*dy-m.b*dx)*C.width/1000/det]
  render();return
 }
 if(drag.overlay){
@@ -278,8 +295,8 @@ if(drag.overlay){
 }
 if(drag.frame){f.frameX=Math.max(0,Math.min(1,a+dx/1000));f.frameY=Math.max(0,Math.min(1,b+dy/h));render();return}
 if(drag.rotate){f.r=Math.round(drag.r+180/Math.PI*(Math.atan2(y-drag.cy,x-drag.cx)-Math.atan2(drag.y-drag.cy,drag.x-drag.cx)));f.r=((f.r%360+540)%360)-180;render();return}
-if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));render();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
-if(L()){f.x=snap(a+dx/1000);f.y=snap(b+dy/h);for(let k of ['x','y']){let a=p.layers.filter(v=>v!==f&&!v.hidden&&!v.group).map(v=>v[k]);for(let x of a){if(Math.abs(f[k]-x)<.009)f[k]=x;for(let y of a)if(x!==y&&Math.abs(f[k]-(x+y)/2)<.007)f[k]=(x+y)/2}}
+if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));render();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>pref('snap')&&Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
+if(L()){f.x=snap(a+dx/1000);f.y=snap(b+dy/h);if(pref('snap'))for(let k of ['x','y']){let a=p.layers.filter(v=>v!==f&&!v.hidden&&!v.group).map(v=>v[k]);for(let x of a){if(Math.abs(f[k]-x)<.009)f[k]=x;for(let y of a)if(x!==y&&Math.abs(f[k]-(x+y)/2)<.007)f[k]=(x+y)/2}}
 if(f.group)for(let [v,j,k] of group){v.x=j+f.x-a;v.y=k+f.y-b}}
 else{let r=f.r*Math.PI/180;f.dx=clamp(a+f.flip*(dx*Math.cos(r)+dy*Math.sin(r))*2/boxes[ix][2]);f.dy=clamp(b+f.fy*(dy*Math.cos(r)-dx*Math.sin(r))*2/boxes[ix][3])}
 render()}
@@ -306,7 +323,7 @@ return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
 for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
 for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
@@ -323,7 +340,7 @@ if(a.p.creative==='Art'&&(!Number.isInteger(a.p.family)||!collections[a.p.family
 for(let o of [a.p,a.p.top,a.p.bottom,...a.p.layers,...a.p.photos]){
 if(!o||Object.keys(o).some(k=>['__proto__','prototype','constructor'].includes(k)))throw Error()
 for(let [k,v] of Object.entries(o)){if(['name','text'].includes(k)){if(typeof v!='string')throw Error();continue}
-if(k==='offsets'&&Array.isArray(v)&&v.every(z=>z===null||Array.isArray(z)&&z.length===2&&z.every(Number.isFinite)))continue
+if(['offsets','wordPoints'].includes(k)&&Array.isArray(v)&&v.every(z=>z===null||Array.isArray(z)&&z.length===2&&z.every(Number.isFinite)))continue
 if(['top','bottom','layers','photos','runs','shades'].includes(k))continue
 if(typeof v=='string'&&!/^[A-Za-z0-9 #.:-]+$/.test(v)||typeof v=='object')throw Error()}
 if(o.barGap!==undefined&&(!Number.isFinite(o.barGap)||o.barGap<1))throw Error();if(o.height!==undefined&&(!(typeof o.height=='number')||o.height<1||o.height>500))throw Error();if(o.kind&&['Grid','Diagonal'].includes(o.mode)&&!(typeof o.gap=='number'&&o.gap>=100))throw Error()}

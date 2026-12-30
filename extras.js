@@ -110,7 +110,9 @@ function frame12(c,w,h,k,a,b,t,step,inset=0){
 function border(c,w,h){c.save();c.globalAlpha=p.edgeOpacity/100;frame12(c,w,h,p.edgeType,p.edgeColor,p.edgeEnd,p.edgeWidth,p.edgeStep,p.edgeInset);c.restore()}
 function textBack(c,o,W,H){
  let k=o.design||'Rounded';if(!o.alpha||k=='None')return
- c.save();c.globalAlpha*=o.alpha/100;let w=W/2,h=H/2,r=Math.min(h*.5,w*.3,30)
+ c.save();c.translate(o.bgX||0,o.bgY||0);if(o.fullBg)W=1000;c.globalAlpha*=o.alpha/100;
+ if(o.bgShadow){c.shadowColor=o.bgShade;c.shadowBlur=o.bgShadow*Math.hypot(c.getTransform().a,c.getTransform().b);c.shadowOffsetY=c.shadowBlur*.35}
+ let w=W/2,h=H/2,r=Math.min(h*.5,w*.3,30)
  c.fillStyle=k=='Gradient'||o.bgGrad?fillGradient(c,hexOK(o.bgMid)?[o.bg,o.bgMid,o.bgEnd]:[o.bg,o.bgEnd],W,H,0,false):o.bg
  if(k=='Glass'){c.globalAlpha*=.5;c.strokeStyle='white';c.lineWidth=2}
  if(k=='Neon'){c.shadowBlur=18*Math.abs(c.getTransform().a);c.shadowColor=o.bgEnd;c.strokeStyle=o.bgEnd;c.lineWidth=4}
@@ -125,8 +127,10 @@ function textBack(c,o,W,H){
  else if(k=='Brush'){for(let j=0;j<18;j++)c.fillRect(-w-Math.sin(j*9)*r*.7,-h+j*H/18,W+Math.cos(j*13)*r,H/16)}
  else if(k=='Torn paper'||k=='Wave'){for(let i=0;i<=36;i++)c.lineTo(-w+i*W/36,-h+Math.sin(i*(k=='Wave'?.62:21))*r*.32);for(let i=36;i>=0;i--)c.lineTo(-w+i*W/36,h+Math.sin(i*(k=='Wave'?.62:17))*r*.32)}
  else if(k=='Comic'){for(let j=0;j<40;j++){let t=j*Math.PI/20,z=j%2?1:1.24;c.lineTo(w*z*Math.sin(t),h*z*Math.cos(t))}}
- else c.roundRect(-w,-h,W,H,k=='Pill'?h:k=='Rounded'?o.round:0)
- c.closePath();c.fill();if(k=='Neon'||k=='Glass')c.stroke()
+ else c.roundRect(-w,-h,W,H,o.customCorners?[o.corner0,o.corner1,o.corner2,o.corner3]:k=='Pill'?h:k=='Rounded'?o.round:0)
+ c.closePath()
+ if(o.bgBlur){c.save();c.clip();const scale=Math.hypot(c.getTransform().a,c.getTransform().b);c.resetTransform();c.filter='blur('+scale*o.bgBlur+'px)';c.drawImage(c.canvas,0,0);c.restore()}
+ c.fill();if(o.bgStroke){c.save();c.shadowColor='transparent';c.strokeStyle=o.bgStrokeInk;c.lineWidth=o.bgStroke;c.stroke();c.restore()}if(k=='Neon'||k=='Glass')c.stroke()
  if(k=='Bubble'){c.beginPath();poly([[-w*.6,h-1],[-w*.7,h+r],[-w*.3,h-1]]);c.fill()}
  if(k=='Ribbon'){c.fillStyle=o.bgEnd;c.fillRect(-w,h-5,W,5)}
  if(k=='Floral')for(let x of [-w,w])motif(c,'Flower',x,0,r,o.bgEnd,o.color,0)
@@ -147,7 +151,7 @@ function creativeCells(c){
   path.rect(x-a/2,y-b/2,a,b);boxes[i]=[x-a/2,y-b/2,a,b,path]
   c.save();c.translate(x,y);c.rotate(angle);c.translate(-a/2,-b/2)
   if(k=='Polaroid'||k=='Fan'){c.fillStyle='#fff';c.shadowColor='#15152766';c.shadowBlur=9;c.fillRect(-8,-8,a+16,b+(k=='Polaroid'?45:16));c.shadowBlur=0}
-  if(mask){let tmp=document.createElement('canvas'),z=Math.abs(c.getTransform().a)
+  if(softPhoto(c,i,0,0,a,b,s,p.radius)){}else if(mask){let tmp=document.createElement('canvas'),z=Math.abs(c.getTransform().a)
    tmp.width=Math.max(1,Math.ceil(a*z));tmp.height=Math.max(1,Math.ceil(b*z))
    let q=tmp.getContext('2d');q.scale(tmp.width/a,tmp.height/b);picture(q,f,a,b,s,0)
    let g=q.createLinearGradient(0,0,a,0),mix=p.feather/100

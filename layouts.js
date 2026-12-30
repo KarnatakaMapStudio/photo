@@ -57,12 +57,12 @@ function corners([x,y,w,h,a,b,c,d,flip]){
 function drawCells(c){
  const n=p.photos.length;boxes=[];if(!n)return
  let cells=n===1?[[0,0,1,1]]:p.layout<6?oldRects(n,p.layout):designs(n)[p.layout-6]?.boxes||oldRects(n,0)
- let g=Math.min(p.gap,...cells.map(r=>.42*Math.min(r[8]?r[3]*1000:r[2]*1000,r[8]?r[2]*h:r[3]*h)))
+ let g=seamActive()?0:Math.min(p.gap,...cells.map(r=>.42*Math.min(r[8]?r[3]*1000:r[2]*1000,r[8]?r[2]*h:r[3]*h)))
  cells.forEach((r,i)=>{
   let pts=corners(r).map(([x,y])=>[x*(1000-g)+g/2,y*(h-g)+g/2])
   let xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]),X=Math.min(...xs)+g/2,Y=Math.min(...ys)+g/2,W=Math.max(...xs)-X-g/2,H=Math.max(...ys)-Y-g/2
   let path=new Path2D();pts.forEach(pt=>path.lineTo(...pt));path.closePath()
-  boxes.push([X,Y,W,H,path]);c.save();c.clip(path);c.translate(X,Y);picture(c,p.photos[i],W,H,p.shape,p.radius);if(p.edgeAt=="Each photo")border(c,W,H);c.restore()
+  boxes.push([X,Y,W,H,path]);c.save();if(!softPhoto(c,i,X,Y,W,H,p.shape,p.radius,path,true)){c.clip(path);c.translate(X,Y);picture(c,p.photos[i],W,H,p.shape,p.radius)}else{c.clip(path);c.translate(X,Y)}if(p.edgeAt=="Each photo")border(c,W,H);c.restore()
   if(r.length>4&&g){c.save();c.strokeStyle=p.bg;c.lineWidth=g;c.stroke(path);c.restore()}
  })
 }

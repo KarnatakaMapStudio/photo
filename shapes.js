@@ -59,8 +59,8 @@ function drawArt(c){
   let path=new Path2D()
   xs.forEach((a,j)=>path.lineTo(a,ys[j]));path.closePath()
   boxes.push([x,y,w,d,path])
-  c.save();c.clip(path);c.save();c.translate(x,y);picture(c,p.photos[i],w,d,'Rectangle',0);c.restore()
-  if(p.gap){c.strokeStyle=p.bg;c.lineWidth=Math.min(p.gap,.3*Math.min(w,d));c.lineJoin='round';c.stroke(path)}
+  c.save();const soft=softPhoto(c,i,x,y,w,d,'Rectangle',0,path,p.family<9);c.clip(path);if(!soft){c.save();c.translate(x,y);picture(c,p.photos[i],w,d,'Rectangle',0);c.restore()}
+  if(p.gap&&!soft){c.strokeStyle=p.bg;c.lineWidth=Math.min(p.gap,.3*Math.min(w,d));c.lineJoin='round';c.stroke(path)}
   if(p.edgeAt=='Each photo'&&p.edgeType!=='None'){c.strokeStyle=p.edgeColor;c.globalAlpha=p.edgeOpacity/100;c.lineWidth=p.edgeWidth*2;if(['Dashed','Dotted'].includes(p.edgeType))c.setLineDash([p.edgeType=='Dashed'?15:3,8]);c.stroke(path)}
   c.restore()
  })
@@ -72,7 +72,7 @@ function freeFrames(c){
   const f=p.photos[i],w=1000*(f.frameW||.91/cols),d=h*(f.frameH||.91/rows)
   const x=1000*(f.frameX??(i%cols+.5)/cols)-w/2,y=h*(f.frameY??(Math.floor(i/cols)+.5)/rows)-d/2
   let path=new Path2D();path.rect(x,y,w,d);boxes.push([x,y,w,d,path])
-  c.save();c.translate(x,y);picture(c,f,w,d,p.shape,p.radius);if(p.edgeAt==='Each photo')border(c,w,d);c.restore()
+  c.save();c.translate(x,y);if(!softPhoto(c,i,0,0,w,d,p.shape,p.radius))picture(c,f,w,d,p.shape,p.radius);if(p.edgeAt==='Each photo')border(c,w,d);c.restore()
  }
 }
 function freeControls(){

@@ -1,10 +1,10 @@
 
 const brand=`<svg viewBox="0 0 44 44" class=brand><path fill="#33dabb" d="M2 13 22 3l20 10-20 10Z"/><path fill="#5689ea" d="M2 21.5 8 18.5 22 25.5 36 18.5 42 21.5 22 32Z"/><path fill="#8034e9" d="M2 30 8 27l14 7.5L36 27l6 3-20 11Z"/></svg><strong>Photo Studio</strong>`
 let mode=localStorage.kpsMode||'Auto',cat='All',section='Layout',landing=true,library=[],themeMedia=matchMedia('(prefers-color-scheme: dark)')
-function theme(v){mode=v;localStorage.kpsMode=v;document.documentElement.classList.toggle('dark',v=='Dark'||v=='Auto'&&themeMedia.matches);if($('themeIcon'))$('themeIcon').innerHTML=I(v=='Auto'?'sun-moon':(v==='Light'?'sun':'moon'))}
+function theme(v){mode=v;localStorage.kpsMode=v;document.documentElement.classList.toggle('dark',v=='Dark'||v=='Auto'&&themeMedia.matches);appPalette(localStorage.kpsPalette);if($('themeIcon'))$('themeIcon').innerHTML=I(v=='Auto'?'sun-moon':(v==='Light'?'sun':'moon'))}
 themeMedia.onchange=()=>theme(mode)
-function themes(){show('Appearance',row(['Light','Dark','Auto'].map(v=>B(v=='Auto'?'monitor':(v==='Light'?'sun':'moon'),v,`theme('${v}');dialog.close()`,v==mode?'on':'')).join(''))+'<p>Auto follows the theme on your device.</p>')}
-function themeBtn(){return '<button class=flat title="Appearance" id=themeIcon onclick="themes()">'+I(mode=='Auto'?'sun-moon':(mode==='Light'?'sun':'moon'))+'</button>'}
+function themes(){preferences()}
+function themeBtn(){return '<button class=flat title="Settings" id=themeIcon onclick="themes()">'+I(mode=='Auto'?'sun-moon':(mode==='Light'?'sun':'moon'))+'</button>'}
 function card(a){return '<div class="row record">'+B('layers', '<span>'+esc(a.p.name)+'<small>'+new Date(a.date).toLocaleDateString('en-IN')+' · '+esc(a.p.ratio)+'</small></span>',"readDraft('"+a.p.id+"')",'flat')+B('ellipsis','',"actions('"+a.p.id+"')",'flat','Project options')+'</div>'}
 function actions(id){let a=library.find(d=>d.p.id==id)
  show(esc(a.p.name),[['pencil','Resume editing','readDraft'],['square-pen','Rename','renameDraft'],['copy','Duplicate','duplicateDraft'],['download','Back up','copyOut'],['trash-2','Delete','erase']].map(([ic,t,fn],i)=>B(ic,t,fn+'("'+id+'")',i?'wide':'primary wide')).join(''))}
@@ -13,7 +13,7 @@ async function erase(id){if(!confirm('Delete this project from this device?'))re
 function renameDraft(id){show('Rename project','<input id=renameInput class=wide value="'+esc(library.find(x=>x.p.id==id).p.name)+'">'+B('check','Save','storeName("'+id+'")','primary wide'))}
 async function storeName(id){let a=await transaction('get',id);a.p.name=$('renameInput').value.trim()||'Untitled';await transaction('put',a,id);home(true)}
 async function copyOut(id){let a=await transaction('get',id);await send(new Blob([JSON.stringify(a)]),'kps',a.p.name)}
-async function home(all=false){
+async function home(all=false){clean=false;toolbarPoint=null;
  dialog.close();if(!landing){await save();if(dirty)return}
  hidePicker();closeFonts();landing=true;document.body.className='landing';library=await projectList()
  startPage(all)
@@ -38,15 +38,16 @@ const palette=['#ffffff','#101010','#ffcf00','#ff8411','#ff3549','#8739f6','#167
 function colors(k){
  return `<div class=colors>${palette.map(x=>`<button aria-label="${x}" style="background:${x};color:${['#ffffff','#ffcf00'].includes(x)?'#281749':'#fff'}" class="${O()[k]==x?'chosen':''}" onclick="set('${k}','${x}',true)">${O()[k]==x?I('check'):''}</button>`).join('')}${B('plus','',`pickerPanel('${k}')`,'spectrum','Custom color')}</div>`
 }
-function styles(k){let a=k=='outline'?range('stroke','Outline width',0,18)+range('strokeAlpha','Outline opacity',0,100)+range('outer','Second outline',0,15)+color('edge','Outer color'):k=='shade'?range('shadow','Distance',0,40)+range('shadeAlpha','Shadow opacity',0,100)+range('direction','Direction',0,360)+range('blur','Blur',0,50):range('alpha','Opacity',0,100)+range('round','Corners',0,100)
- show(k=='outline'?'Outline':k=='shade'?'Shadow':'Background',a+colors(k)+color(k,'Color')+B('check','Done','dialog.close();ui()','primary wide'))}
+function styles(k){pickSection(k)}
 function textControls(o,bar){prep(o);
- return (bar?row(B('','Top bar',"barKey='top';ui();render();$('words').select()",barKey=='top'?'on':'')+B('','On photo',"textTab()")+B('','Bottom bar',"barKey='bottom';ui();render();$('words').select()",barKey=='bottom'?'on':'')):'')+
+ advancedDefaults(o);return (bar?row(B('','Top bar',"barKey='top';ui();render();$('words').select()",barKey=='top'?'on':'')+B('','On photo',"textTab()")+B('','Bottom bar',"barKey='bottom';ui();render();$('words').select()",barKey=='bottom'?'on':'')):'')+
  `<div class="wordBox"><textarea rows=1 id=words placeholder="Type in Kannada or English" oninput="set('text',this.value)">${esc(bar?splitCaption(o).text:o.text)}</textarea><button type="button" aria-label="${bar?'Clear caption':'Remove text'}" title="${bar?'Clear caption':'Remove text'}" onclick="removeWords()">${I('x')}</button></div>`+
  row(B('type',sampleHTML(o.font,o.text,o.weight),'faceList()','fontpick','Choose font')+`<div class=step>${B('minus','',"set('size',Math.max(12,O().size-2),true)",'flat','Smaller')}${o.size}${B('plus','',"set('size',Math.min(250,O().size+2),true)",'flat','Larger')}</div>`)+
+ textRail(bar)+
  (bar?barOptions(o):o.kind==='Text'?lineTools(o):'')+
+ formatPanel(o,bar)+
  (bar?row(B('','Yellow',"set('color','#ffe233',true)")+B('','White',"set('color','#ffffff',true)")+B('eye','','set(\'hiddenBar\',!O().hiddenBar,true)',o.hiddenBar?'on':'',o.hiddenBar?'Show bar':'Hide bar')):'')+
-  row('<b>Text color</b><i></i>'+B('pipette','',`drop=true;msg('Tap a color on the photo')`,'flat','Pick from photo'))+colors('color')+''+paintControls(o,bar)+
+  row('<b id=fillStart>Text color</b><i></i>'+B('pipette','',`drop=true;msg('Tap a color on the photo')`,'flat','Pick from photo'))+colors('color')+''+paintControls(o,bar)+
 
  (o.kind=='Watermark'?row(['Single','Corner','Grid','Diagonal'].map(t=>B('',t,`set('mode','${t}',true)`,o.mode==t?'on':'')).join(''))+range('opacity','Opacity',0,100)+range('gap','Spacing',110,700):'')+
  (bar?D('Bar style & height',row(B('','Fit each line',"set('fitLines',true,true)",o.fitLines?'on':'')+B('','Wrap text',"set('fitLines',false,true)",o.fitLines?'':'on'))+barUI(o)+directBars(o)+B('save','Save quick post style','keepBars()','wide')):'')+
@@ -65,11 +66,11 @@ function applyDesign(i){dialog.close();change(()=>{p.layout=i+6;p.creative='Grid
 function collage(n,addPhotos){
  if(section=='Border')return row(B('arrow-left','Collage',"section='Layout';ui()")+'<b>Borders</b>')+frameUI()
  if(n<2)return B('','Borders',"section='Border';ui()",'wide')+'<h2>Collage</h2><p>Add at least two photos to explore layouts and styles.</p>'+addPhotos+color('bg','Background')+colors('bg')
- let panes='<div class=chips>'+['Layout','Blend','Styles','Free','Creative','Shape','Spacing','Border'].map(t=>B('',t,`section='${t}';if(section==='Free'){change(()=>p.creative='Free')}else ui()`,section==t?'on':'')).join('')+'</div>'
- let s=section=='Blend'?blendUI():section=='Free'?freeControls():section=='Styles'?artGallery(n):section=='Creative'?designButtons(creatives,'creative',n=>`set('creative','${n}',true)`)+(p.creative=='Blend'?range('feather','Blend width',10,100):'')+range('gap','Spacing',0,65):section=='Layout'?row('<b>'+n+' photos</b><i></i>'+B('layout-grid','120 grids',`cat='All';browse()`,'accent flat'))+choices(n):section=='Shape'?'<div class=tiles>'+shapes.map((v,i)=>B('',`<span class="mask mask${i}"></span>${v}`,`set('shape','${v}',true)`,p.shape==v?'on':'')).join('')+'</div>':range('gap','Spacing',0,80)+range('radius','Corners',0,180)+color('bg','Background')+colors('bg')
+ let panes='<div class=chips>'+['Layout','Blend','Map','Styles','Free','Creative','Shape','Spacing','Border'].map(t=>B('',t,`section='${t}';if(section==='Free'){change(()=>p.creative='Free')}else ui()`,section==t?'on':'')).join('')+'</div>'
+ let s=section=='Map'?mapCollageUI():section=='Blend'?blendUI():section=='Free'?freeControls():section=='Styles'?artGallery(n):section=='Creative'?D('Directional blend layouts',specialLayouts())+designButtons(creatives,'creative',n=>`set('creative','${n}',true)`)+(p.creative=='Blend'?range('feather','Blend width',10,100):'')+range('gap','Spacing',0,65):section=='Layout'?row('<b>'+n+' photos</b><i></i>'+B('layout-grid','120 grids',`cat='All';browse()`,'accent flat'))+choices(n):section=='Shape'?'<div class=tiles>'+shapes.map((v,i)=>B('',`<span class="mask mask${i}"></span>${v}`,`set('shape','${v}',true)`,p.shape==v?'on':'')).join('')+'</div>':range('gap','Spacing',0,80)+range('radius','Corners',0,180)+color('bg','Background')+colors('bg')
  return panes+s+row((n<10||sample?addPhotos:'')+B('shuffle','Shuffle','change(()=>{for(let i=p.photos.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[p.photos[i],p.photos[j]]=[p.photos[j],p.photos[i]]}})'))+(section=='Free'?'':thumbs())
 }
-function toolGrid(){return '<div class=tiles>'+[['crop','Crop'],['rotate-cw','Rotate'],['scaling','Ratio'],['image-plus','Add Photo Layer'],['layers','Map Design'],['layers','Layers'],['stamp','Watermark'],['panels-top-left','Bars'],['palette','Background'],['square-pen','Borders'],['save','Save draft'],['folder','Projects'],['pencil','Rename'],['rotate-ccw','Reset']].map(([ic,t])=>B(ic,t,({'Map Design':'mapPicker()','Add Photo Layer':"pick('overlay')",'Save draft':'save(true)',Projects:'home(true)',Rename:'rename()',Reset:'resetEdits()',Rotate:"go('Crop')",Borders:"go('Collage');section='Border';ui()",Background:"section='Spacing';go('Collage')" ,Ratio:'ratioPanel()'})[t]||`switchTool('${t}')`)).join('')+'</div>'}
+function toolGrid(){return '<div class=tiles>'+[['sliders-horizontal','Settings'],['crop','Crop'],['rotate-cw','Rotate'],['scaling','Ratio'],['image-plus','Add Photo Layer'],['layers','Map Design'],['layers','Layers'],['stamp','Watermark'],['panels-top-left','Bars'],['palette','Background'],['square-pen','Borders'],['save','Save draft'],['folder','Projects'],['pencil','Rename'],['rotate-ccw','Reset']].map(([ic,t])=>B(ic,t,({Settings:'themes()','Map Design':'mapPicker()','Add Photo Layer':"pick('overlay')",'Save draft':'save(true)',Projects:'home(true)',Rename:'rename()',Reset:'resetEdits()',Rotate:"go('Crop')",Borders:"go('Collage');section='Border';ui()",Background:"section='Spacing';go('Collage')" ,Ratio:'ratioPanel()'})[t]||`switchTool('${t}')`)).join('')+'</div>'}
 function ratioPanel(){show('Image ratio','<div class=tiles>'+[...Object.keys(ratios),'Custom'].map(t=>B('',t,`dialog.close();ratioChange('${t}')`,p.ratio==t?'on':'')).join('')+'</div>')}
 function exportMenu(){
  if(paintSession){if(!$('hexCode').reportValidity())return;applyPaint()}

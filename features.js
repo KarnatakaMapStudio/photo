@@ -8,7 +8,7 @@ function receiveGeometry(key,data){
  outlines[key]=rows
 }
 function loadGeo(key){
- if(!/^geo(Base|[0-9]{1,2})$/.test(key))return Promise.reject(Error('Invalid region'))
+ if(!/^(collagemaps|geo(Base|[0-9]{1,2}))$/.test(key))return Promise.reject(Error('Invalid region'))
  if(outlines[key])return Promise.resolve()
  return loadingGeo[key]??=new Promise((ok,no)=>{
   const script=document.createElement('script')
@@ -53,7 +53,7 @@ function drawMap(c,o){
  if(o.inside){c.clip(shape,'evenodd');c.lineWidth=w*.45;c.stroke(inside)}
  c.restore();return d
 }
-function blendUI(){
+function specialLayouts(){
  p.mixWidth??=40;p.mixPower??=100;p.mixAngle??=0;p.mixPos??=50;p.mixSoft??=80
  return '<div class=chipline>'+['Horizontal','Vertical','Diagonal','Centre','Radial','Soft edge','Overlay','Custom'].map((k,i)=>B('',k,"chooseBlend("+i+")",p.creative==='Mix'&&p.mixMode===i?'on':'')).join('')+'</div>'+
  (p.creative==='Mix'?range('mixWidth','Transition width',1,100)+range('mixPower','Blend intensity',0,100)+range('mixSoft','Feather softness',0,100)+range('mixPos','Blend position',15,85)+range('mixAngle','Angle',-180,180)+row(B('shuffle','Swap first two','ix=0;swapImages(1)')+B('rotate-ccw','Reset','chooseBlend(p.mixMode)'))+'<p>Tap a photo below to zoom or reposition it.</p>':'')
@@ -86,7 +86,7 @@ function blendPhotos(c){
   path.closePath();boxes.push([x,y,w,d,path])
   const tmp=document.createElement('canvas');tmp.width=Math.ceil(w*scale);tmp.height=Math.ceil(d*scale)
   const q=tmp.getContext('2d');q.scale(tmp.width/w,tmp.height/d);q.imageSmoothingQuality=c.imageSmoothingQuality
-  picture(q,p.photos[i],w,d,'Rectangle',0)
+  if(!softPhoto(q,i,0,0,w,d,'Rectangle',0))picture(q,p.photos[i],w,d,'Rectangle',0)
   if(i&&!over){
    const cx=500-x,cy=h/2-y,fw=rad?R/n*p.mixWidth/200:ramp,rr=R*(n-i)/n
    const g=rad?q.createRadialGradient(1000*p.mixPos/100,h/2,rr-fw,1000*p.mixPos/100,h/2,rr+fw):q.createLinearGradient(cx+dx*lo,cy+dy*lo,cx+dx*(mid+ramp),cy+dy*(mid+ramp))
@@ -110,10 +110,10 @@ function splitCaption(o){
  if(mid===undefined&&parts.length>1)mid=parts[Math.floor(parts.length/2)].index
  if(mid==null)return o
  const text=t.slice(0,mid)+'\n'+t.slice(mid+(/\s/.test(t[mid])?1:0))
- return {...o,text,fitLines:true,runs:[{a:0,b:mid,style:{color:o.firstInk||o.color,size:o.firstSize||o.size}},{a:mid+1,b:text.length,style:{color:o.secondInk||'#ffe233',size:o.secondSize||o.size}}]}
+ return {...o,text,fitLines:true,runs:[{a:0,b:mid,style:{color:o.firstInk||o.color,size:o.firstSize||o.size}},{a:mid+1,b:text.length,style:{color:o.secondInk||'#ffe233',size:o.secondSize||o.size}},...(o.runs||[])]}
 }
 function rememberBar(o){
- const keys=['size','font','color','weight','height','bg','autoFit','align','valign','line','pad','firstInk','secondInk','firstSize','secondSize','captionMode','adjustBar','barX','barY']
+ const keys=['autoHeight','barBefore','barAfter','size','font','color','weight','height','bg','autoFit','align','valign','line','pad','firstInk','secondInk','firstSize','secondSize','captionMode','adjustBar','barX','barY']
  try{localStorage['quick'+barKey]=JSON.stringify({...JSON.parse(localStorage['quick'+barKey]||'{}'),...Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))})}catch{}
 }
 function barOptions(o){
@@ -130,19 +130,21 @@ function barOptions(o){
 }
 function captionDraw(c,source,H,margin){
  let o=splitCaption(source)
+ const before=source.barBefore||0,after=source.barAfter||0
+ const shift=(before-after)/2;H=Math.max(1,H-before-after);c.translate(0,shift)
  let [,m,wide]=lettering(c,o,true,true)
- const s=source.autoFit===false?1:Math.min(1,(1000-2*margin)/Math.max(1,wide),(H-2*margin)/Math.max(1,m))
+ const s=source.autoFit===false?1:Math.max(.001,Math.min(1,(1000-2*margin)/Math.max(1,wide),(H-2*margin)/Math.max(1,m)))
  let dx=Math.max(0,(1000-2*margin-wide*s)/2),dy=Math.max(0,(H-2*margin-m*s)/2)
  let ax=o.align==='left'||o.align==='justify'?-1:o.align==='right'?1:0,ay=o.valign==='Top'?-1:o.valign==='Bottom'?1:0
  let x=clampAt(ax*dx+(o.barX||0),-dx,dx),y=clampAt(ay*dy+(o.barY||0),-dy,dy)
  c.save();c.translate(x-ax*(1000-wide)*s/2,y);c.scale(s,s);lettering(c,o,true);c.restore()
  if(c!==ctx)return
  const key=source===p.top?'top':'bottom',handleX=Math.min(967,500+x+wide*s/2),handleY=Math.min(H/2-16,y+m*s/2)
- barRects[key]={dx,dy,ax,ay,x,y,H,handleX,handleY}
+ barRects[key]={dx,dy,ax,ay,x,y,H:H+before+after,handleX,handleY:handleY+shift}
  if(tab!=='Bars'||key!==barKey)return
  let label=$('actualSize')
  if(label)label.textContent='Fitted size '+(lineMode(o)==='Two lines'?[o.firstSize||o.size,o.secondSize||o.size]:[o.size]).map(v=>Math.round(v*s)).join(' / ')+(s===1&&(wide>1000||m>H)?' · May clip':'')
- if(!o.adjustBar)return
+ if(!o.adjustBar||clean||!pref("handles"))return
  c.strokeStyle='#5de2c8';c.lineWidth=3;c.strokeRect(x-wide*s/2,y-m*s/2,wide*s,m*s)
  if(Math.abs(x)<5)c.fillStyle='#5de2c8',c.fillRect(-1,-H/2,2,H)
  c.beginPath();c.arc(handleX-500,handleY,24,0,7);c.fillStyle='#17645a';c.fill();c.stroke()
@@ -164,10 +166,10 @@ function lineTools(o){
  return D('Text lines & curve',row(B('','Move lines · '+(o.lineMove?'On':'Off'),"set('lineMove',!O().lineMove,true)",o.lineMove?'on':'')+B('','Reset lines',"change(()=>O().offsets=[])"))+
  '<p>Drag a numbered handle to position that line.</p>'+row(B('','Up',"set('curve',-45,true)")+B('','Straight',"change(()=>{O().curve=0;if(['Arc','Circle'].includes(O().effect))O().effect='Plain'})")+B('','Down',"set('curve',45,true)"))+range('curve','Curve intensity',-100,100))
 }
-function moveLine(c,o,i,x,y){
+function moveLine(c,o,i,x,y,word=false){
  const m=c.getTransform(),px=1000/C.width
  const u=clampAt((m.a*x+m.c*y+m.e)*px,32,968),v=clampAt((m.b*x+m.d*y+m.f)*px-Y,32,h-32)
- let left=u;while(lineDots.some(d=>Math.hypot(left-d.u,v-d.v)<58)&&left<906)left+=62;lineDots.push({u:left,v,i,m})
+ let left=u;while(lineDots.some(d=>Math.hypot(left-d.u,v-d.v)<58)&&left<906)left+=62;lineDots.push({u:left,v,i,m,word})
 }
 function markLines(c){
  c.save();c.fillStyle='white';c.textAlign='center';c.textBaseline='middle';c.font='bold 31px sans-serif'
@@ -177,9 +179,9 @@ function markLines(c){
  c.restore()
 }
 function lineGrab(e,x,y){
- if(tab!=='Text'||!L()?.lineMove||L().locked)return false
+ if(clean||!pref('handles')||tab!=='Text'||!L()||L().fixedPos||(!L().lineMove&&!L().moveWords)||L().locked)return false
  const dist=d=>Math.hypot(d.u-x,d.v-y),dot=lineDots.filter(d=>dist(d)<42).sort((a,b)=>dist(a)-dist(b))[0]
  if(!dot)return false
- let [a,b]=L().offsets?.[dot.i]||[0,0]
+ let [a,b]=(dot.word?L().wordPoints:L().offsets)?.[dot.i]||[0,0]
  drag={x,y,f:L(),dot,a,b};C.setPointerCapture(e.pointerId);return true
 }

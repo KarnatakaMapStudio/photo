@@ -160,7 +160,7 @@ const metallic={
 }
 const looks=['Plain','Golden shine','Embossed','Debossed','Silver chrome','Rose gold','Metallic blue','Diamond','Glitter','Glass','Fire','Rainbow','Cinematic','Golden border','Double stroke','3D','Long shadow','Neon','Glow','Arc','Circle']
 function look(v){
- change(()=>{let o=O();Object.assign(o,{effect:v,grad:false,stroke:0,outer:0,shadow:0,blur:0})
+ change(()=>{let o=O();Object.assign(o,{effect:v,grad:false,stroke:0,outer:0,third:0,strokeOff:false,outerOff:false,shadow:0,blur:0})
  if(v=='Double stroke')Object.assign(o,{stroke:4,outer:3,outline:'#161322',edge:'#ffa500'})
  if(v=='Golden border')o.stroke=5
  if(metallic[v])Object.assign(o,{shadow:3,blur:3,shade:'#422508'})
@@ -177,8 +177,8 @@ function fillGradient(c,colors,w,h,angle,radial,cx=0,cy=0,shine=50){
 function inkPaint(c,o,f,W,H,y,A,E){
  if(metallic[o.effect])return fillGradient(c,metallic[o.effect],W,A+E,90,false,0,y+(E-A)/2,o.shine)
  if(!o.grad)return f.color
- let cols=o.stops==5?[o.color,o.q1,o.mid,o.q3,o.end]:o.stops==3?[o.color,o.mid,o.end]:[o.color,o.end]
- return fillGradient(c,cols,W,H,o.angle,o.radial)
+ let cols=gradientKeys(clampAt(+o.stops||2,2,10)).map(k=>o[k]||o.end)
+ return fillGradient(c,cols,W,H,o.angle,o.radial,0,0,o.gradCenter??50)
 }
 function relief(c,o,t,x,y){
  if(!['Embossed','Debossed'].includes(o.effect))return
@@ -191,8 +191,7 @@ function paintTab(t){let o=O()
 }
 function paintControls(o,bar){
  return row(B('','Solid',"paintTab('Solid')",!o.grad&&!metallic[o.effect]?'on':'')+B('','Gradient',"paintTab('Gradient')",o.grad?'on':'')+B('','Effects',"let el=$('looks');el.open=!el.open;if(el.open)el.scrollIntoView({block:'nearest'})"))+
- (o.grad?row([2,3,5].map(n=>B('',n+' colors','set("stops",'+n+',true)',o.stops==n?'on':'')).join(''))+
- colorRow('color','Start')+(o.stops==5?colorRow('q1','25%'):'')+(o.stops>2?colorRow('mid','Middle'):'')+(o.stops==5?colorRow('q3','75%'):'')+colorRow('end','End')+toggle('radial','Radial')+(o.radial?'':range('angle','Angle',0,360)):'')+
+ (o.grad?gradients(o):'')+
  `<details id=looks><summary>Text effects · ${esc(o.effect)}</summary><div class=looks>${looks.filter(v=>!bar||!['Arc','Circle'].includes(v)).map(v=>B('',`<b style="background-image:linear-gradient(${(metallic[v]||['#bfbaff','#fdedff']).join(',')})">Aa</b>${v}`,`look('${v}')`,o.effect==v?'on':'')).join('')}</div>${metallic[o.effect]?range('shine','Reflection position',5,95):''}${['Embossed','Debossed','3D','Long shadow'].includes(o.effect)?range('depth','Depth',1,14):''}</details>`+range('ink','Text opacity (%)',0,100)
 }
 const barProps=['bg','bgMid','bgEnd','bgGrad','bgAngle','bgRadial','barOpacity']
