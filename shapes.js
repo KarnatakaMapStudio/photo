@@ -46,11 +46,10 @@ function panels(n,group,v){
  })
 }
 function artGallery(n){
- const groups=collections.map((k,i)=>B('',k,'family='+i+';ui()',family===i?'on':'')).join('')
- return '<div class=chipline>'+groups+'</div><div class=stylesGrid>'+Array.from({length:12},(_,v)=>{
+ return '<div class=stylesGrid>'+Array.from({length:12},(_,v)=>{
   const svg='<svg class=scheme viewBox="0 0 100 90">'+panels(n,family,v).map(arr=>'<polygon points="'+arr.map(([x,y])=>Math.round(x*100)+','+Math.round(y*90)).join(' ')+'"/>').join('')+'</svg>'
   return B('',svg+'<small>'+(v+1)+'</small>',"change(()=>{p.creative='Art';p.family="+family+";p.variant="+v+"})",p.creative=='Art'&&p.family===family&&p.variant===v?'on':'',collections[family]+' '+(v+1))
- }).join('')+'</div>'+range('gap','Spacing',0,40)+colors('bg')
+ }).join('')+'</div>'
 }
 function drawArt(c){
  boxes=[]
@@ -60,7 +59,7 @@ function drawArt(c){
   xs.forEach((a,j)=>path.lineTo(a,ys[j]));path.closePath()
   boxes.push([x,y,w,d,path])
   c.save();const soft=softPhoto(c,i,x,y,w,d,'Rectangle',0,path,p.family<9);c.clip(path);if(!soft){c.save();c.translate(x,y);picture(c,p.photos[i],w,d,'Rectangle',0);c.restore()}
-  if(p.gap&&!soft){c.strokeStyle=p.bg;c.lineWidth=Math.min(p.gap,.3*Math.min(w,d));c.lineJoin='round';c.stroke(path)}
+  if(p.gap&&!soft){c.save();if(p.bgPhoto||p.bgGrad)c.globalCompositeOperation='destination-out';c.strokeStyle=p.bg;c.lineWidth=Math.min(p.gap,.3*Math.min(w,d));c.lineJoin='round';c.stroke(path);c.restore()}
   if(p.edgeAt=='Each photo'&&p.edgeType!=='None'){c.strokeStyle=p.edgeColor;c.globalAlpha=p.edgeOpacity/100;c.lineWidth=p.edgeWidth*2;if(['Dashed','Dotted'].includes(p.edgeType))c.setLineDash([p.edgeType=='Dashed'?15:3,8]);c.stroke(path)}
   c.restore()
  })

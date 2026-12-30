@@ -11,7 +11,29 @@ async function chooseFrame(el){
  try{await loadGeo('collagemaps');if(el.isConnected)set('mapFrame',k,true)}
  catch{el.disabled=false;el.value=p.mapFrame||'None';msg('Could not load maps. Try again.')}
 }
+// Gaps in irregular frames are cut out before the background is painted.
+function collageBackdrop(c){
+ const im=p.bgPhoto&&pics[p.bgPhoto]
+ c.save();c.globalCompositeOperation='destination-over'
+ if(im?.naturalWidth){
+  const blur=clampAt(p.bgSoft,0,35),pad=blur*2,z=clampAt(p.bgZoom,1,5)*Math.max((1000+2*pad)/im.width,(h+2*pad)/im.height)
+  const w=im.width*z,d=im.height*z
+  const x=(1000-w)/2+clampAt(p.bgPanX,-1,1)*(w-1000-2*pad)/2
+  const y=(h-d)/2+clampAt(p.bgPanY,-1,1)*(d-h-2*pad)/2
+  c.save();c.globalAlpha=clampAt(p.bgFade,0,100)/100
+  if(blur)c.filter='blur('+blur*Math.abs(c.getTransform().a)+'px)'
+  c.drawImage(im,x,y,w,d);c.restore()
+ }
+ c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,h,90,false,500,h/2):p.bg
+ c.fillRect(0,0,1000,h);c.restore()
+}
 function composePhotos(c){
+ const backdrop=p.bgPhoto||p.bgGrad&&p.photos.length>1
+ if(backdrop){
+  c.save();c.beginPath();c.rect(0,0,1000,h);c.clip();c.clearRect(0,0,1000,h)
+  c.save();const m=p.bgPhoto?clampAt(p.bgMargin,0,180)*Math.min(1,h/1000):0
+  c.beginPath();c.rect(m,m,1000-2*m,h-2*m);c.clip()
+ }
  const geo=silhouettes.includes(p.mapFrame)&&outlines.collagemaps?.[p.mapFrame]
  let path
  if(geo){
@@ -23,18 +45,22 @@ function composePhotos(c){
  creativeCells(c)
  seamSum=null
  if(path){c.restore();if(p.mapEdge){c.save();c.strokeStyle=p.mapInk;c.lineWidth=p.mapEdge;c.lineJoin='round';c.stroke(path);c.restore()}}
+ if(backdrop){c.restore();collageBackdrop(c);c.restore()}
 }
 function blendUI(){
  p.fadeWidth??=52;p.fadePower??=100;p.fadeSoft??=75
  const special=['Mix','Blend'].includes(p.creative)
- return row(B('','Blend off',"set('seams',false,true)",p.seams?'':'on')+B('','Blend on',"set('seams',true,true)",p.seams?'on':''))+
- (p.seams?row(B('','All photos',"set('singleFade',false,true)",p.singleFade?'':'on')+B('','Individual',"set('singleFade',true,true)",p.singleFade?'on':''))+
- (p.singleFade?'<div class=chipline>'+p.photos.map((f,i)=>B('','Photo '+(i+1),'ix='+i+';ui()',ix===i?'on':'')).join('')+'</div>':'')+
- [['fadePower','Blend intensity'],['fadeWidth','Transition width'],['fadeSoft','Edge softness']].map(([k,t])=>{
- const v=(p.singleFade?F()?.[k]:null)??p[k]
- return H('<output>'+v+'</output>'+t)+'<input type=range aria-label="'+t+'" min=0 max=100 value="'+v+'" oninput="adjustSeam(this,\''+k+'\')">'
- }).join('')+B('rotate-ccw','Reset Blend','resetSeams()','wide'):'<p>Soften the edges of this layout without rearranging photos.</p>')+
- (special?D('Current layout settings',p.creative==='Mix'?specialLayouts():range('feather','Original blend width',10,100)):'')
+ const toggle='<label class=cSwitch>Blend photo edges<input type=checkbox '+(p.seams?'checked':'')+' onchange="set(\'seams\',this.checked,true)"></label>'
+ const slider=(k,t)=>{
+  const v=(p.singleFade?F()?.[k]:null)??p[k]
+  return H('<output>'+v+'</output>'+t)+'<input type=range aria-label="'+t+'" min=0 max=100 value="'+v+'" oninput="adjustSeam(this,\''+k+'\')">'
+ }
+ return toggle+(p.seams?
+  row(B('','All photos',"set('singleFade',false,true)",p.singleFade?'':'on')+B('','One photo',"set('singleFade',true,true)",p.singleFade?'on':''))+
+  (p.singleFade?thumbs().replaceAll("go('Crop')","ui()"):'')+
+  slider('fadePower','Strength')+slider('fadeWidth','Width')+slider('fadeSoft','Softness')+
+  B('rotate-ccw','Reset blend','resetSeams()','wide flat'):'<p>Blend the edges without changing your layout.</p>')+
+  (special?D('Current layout settings',p.creative==='Mix'?specialLayouts():range('feather','Original blend width',10,100)):'')
 }
 function adjustSeam(el,k){
  el.previousElementSibling.firstChild.value=el.value

@@ -63,7 +63,7 @@ function drawCells(c){
   let xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]),X=Math.min(...xs)+g/2,Y=Math.min(...ys)+g/2,W=Math.max(...xs)-X-g/2,H=Math.max(...ys)-Y-g/2
   let path=new Path2D();pts.forEach(pt=>path.lineTo(...pt));path.closePath()
   boxes.push([X,Y,W,H,path]);c.save();if(!softPhoto(c,i,X,Y,W,H,p.shape,p.radius,path,true)){c.clip(path);c.translate(X,Y);picture(c,p.photos[i],W,H,p.shape,p.radius)}else{c.clip(path);c.translate(X,Y)}if(p.edgeAt=="Each photo")border(c,W,H);c.restore()
-  if(r.length>4&&g){c.save();c.strokeStyle=p.bg;c.lineWidth=g;c.stroke(path);c.restore()}
+  if(r.length>4&&g){c.save();if(p.bgPhoto||p.bgGrad)c.globalCompositeOperation='destination-out';c.strokeStyle=p.bg;c.lineWidth=g;c.stroke(path);c.restore()}
  })
 }
 

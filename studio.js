@@ -54,21 +54,98 @@ function textControls(o,bar){prep(o);
  '<div class="tiles four">'+B('pencil','Edit text',"$('words').focus();$('words').select()")+B('type','Outline',"styles('outline')")+B('copy','Shadow',"styles('shade')")+B('ellipsis','More',"let d=$('format');d.open=!d.open;if(d.open)d.scrollIntoView({block:'start'})")+'</div>'
 }
 function textTab(){sel=p.layers.findLastIndex(x=>x.kind=='Text'&&!x.hidden);if(sel<0){add('Text');$('words').blur()}else go('Text')}
-function switchTool(t){ensureSheet();if(t=='More')t='Tools';if(t=='Collage'){section=['Mix','Blend'].includes(p.creative)?'Blend':p.creative==='Free'?'Free':p.creative==='Art'?'Styles':'Layout';family=p.family||0};if(t=='Text')return textTab();if(['Watermark','Overlay'].includes(t))sel=p.layers.findLastIndex(x=>x.kind==t&&!x.hidden);go(t);if(t=='Watermark'&&sel<0){add(t);$('words').blur()}}
+function switchTool(t){ensureSheet();if(t=='More')t='Tools';if(t=='Collage'){section=['Mix','Blend'].includes(p.creative)?'Blend':p.creative==='Free'?'Free':p.creative==='Art'?'Styles':p.creative==='Grid'?'Layout':'Creative';family=p.family||0};if(t=='Text')return textTab();if(['Watermark','Overlay'].includes(t))sel=p.layers.findLastIndex(x=>x.kind==t&&!x.hidden);go(t);if(t=='Watermark'&&sel<0){add(t);$('words').blur()}}
 function layoutIcon(v){return '<svg viewBox="0 0 100 78" class="scheme">'+v.boxes.map(r=>'<polygon points="'+corners(r).map(([x,y])=>[x*100,y*78].join(',')).join(' ')+'"/>').join('')+'</svg>'}
 function choices(n,full=false){
  const list=designs(n),groups=['All',...new Set(list.map(v=>v.group))]
  if(!groups.includes(cat))cat='All'
- return '<div class=chips>'+groups.map(g=>B('',g,`cat='${g}';${full?'browse()':'ui()'}`,g==cat?'on':'')).join('')+'</div><div class="'+(full?'gallery':'strip')+'">'+list.map((v,i)=>cat=='All'||cat==v.group?B('',layoutIcon(v)+'<small>'+String(i+1).padStart(3,'0')+'</small>',`applyDesign(${i})`,p.layout==i+6?'on':'',v.group+' '+(i+1)):'').join('')+'</div>'
+ return '<div class=chips>'+groups.map(g=>B('',g,`cat='${g}';${full?'browse()':'ui()'}`,g==cat?'on':'')).join('')+'</div><div class="'+(full?'gallery':'strip')+'">'+list.map((v,i)=>cat=='All'||cat==v.group?B('',layoutIcon(v)+'<small>'+String(i+1).padStart(3,'0')+'</small>',`applyDesign(${i})`,p.creative==='Grid'&&p.layout==i+6?'on':'',v.group+' '+(i+1)):'').join('')+'</div>'
 }
 function browse(){dialog.classList.add('large');show('120 layouts · '+p.photos.length+' photos',choices(p.photos.length,true));dialog.scrollTop=0}
 function applyDesign(i){dialog.close();change(()=>{p.layout=i+6;p.creative='Grid'})}
+function collagePage(next){
+ section=next
+ if(next==='Free'&&p.creative!=='Free')change(()=>p.creative='Free')
+ else ui()
+ $('side').scrollTop=0
+}
+function collageSelect(label,items,selected,action){
+ return '<select aria-label="'+label+'" onchange="'+esc(action)+'">'+items.map(([id,title])=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(title)+'</option>').join('')+'</select>'
+}
+function collageTabs(items,active,cls,dest={}){
+ return '<div class="'+cls+'">'+items.map(([id,title])=>B('',title,"collagePage('"+(dest[id]||id)+"')",active===id?'on':'').replace('<button','<button aria-pressed="'+(active===id)+'"')).join('')+'</div>'
+}
+function collageLayouts(n){
+ const modes=[['Layout','Grids'],['Styles','Styles'],['Creative','Creative'],['Free','Free layout'],['Directional','Blend layouts']]
+ const list=designs(n),groups=['All',...new Set(list.map(v=>v.group))]
+ if(!groups.includes(cat))cat='All'
+ let controls=collageSelect('Layout type',modes,section,'collagePage(this.value)'),body=''
+ if(section==='Layout'){
+  controls+=collageSelect('Grid category',groups.map(g=>[g,g==='All'?'All grids':g]),cat,"cat=this.value;collagePage('Layout')")
+  const filtered=list.map((v,i)=>({v,i})).filter(({v})=>cat==='All'||v.group===cat)
+  const current=filtered.findIndex(({i})=>i+6===p.layout)
+  if(p.creative==='Grid'&&current>=8)filtered.unshift(...filtered.splice(current,1))
+  body='<div class="cGallery">'+filtered.slice(0,8).map(({v,i})=>B('',layoutIcon(v),'applyDesign('+i+')',p.creative==='Grid'&&p.layout===i+6?'on':'',v.group+' '+(i+1))).join('')+'</div>'+
+   B('layout-grid','Browse all '+list.length+' grids',"cat='All';browse()",'wide flat')
+ }else if(section==='Styles'){
+  controls+=collageSelect('Style family',collections.map((k,i)=>[i,k]),family,"family=+this.value;collagePage('Styles')")
+  body=artGallery(n)
+ }else if(section==='Free')body=freeControls()
+ else if(section==='Directional')body=specialLayouts()
+ else body=designButtons(creatives,'creative',name=>"set('creative','"+name+"',true)")+(p.creative==='Blend'?range('feather','Blend width',10,100):'')+range('gap','Spacing',0,65)
+ return '<div class=cSelectors>'+controls+'</div>'+body
+}
+function collagePalette(k,label){
+ const grad=k==='bg'&&p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)
+ const current=hexOK(p[k])?p[k]:'#ffffff'
+ const sample=grad?'linear-gradient(90deg,'+[current,p.bgMid,p.bgEnd].join(',')+')':current
+ const custom=B('','<span class=cSample style="background:'+sample+'"></span>'+(grad?'Gradient':current.toUpperCase())+' ＋',"pickerPanel('"+k+"')",'cCustom','Custom '+label)
+ return '<div class=cLabel><b>'+label+'</b>'+custom+'</div><div class=cPalette>'+
+ palette.map(v=>'<button title="'+v+'" aria-label="'+label+' '+v+'" aria-pressed="'+(!grad&&current===v)+'" style="--swatch:'+v+'" onclick="set(\''+k+'\',\''+v+'\',true)">'+(!grad&&current===v?I('check'):'')+'</button>').join('')+'</div>'
+}
+function pickBackdrop(){
+ const project=p.id
+ choose('image/*',false,async ([file])=>{
+  const url=await data(file)
+  if(!url.startsWith('data:image/'))throw Error()
+  const id=uid();await load(id,url)
+  if(p.id!==project||landing){delete pics[id];return}
+  files[id]=url
+  change(()=>Object.assign(p,{bgPhoto:id,bgZoom:1,bgPanX:0,bgPanY:0,bgFade:100,bgSoft:0,bgMargin:32}))
+ })
+}
+function collageColours(){
+ const image=!!p.bgPhoto
+ let s=collagePalette('bg',image?'Base colour':'Background')+
+ row(B('upload',image?'Replace BG':'Manual BG','pickBackdrop()','',image?'Replace background photo':'Upload a background photo')+
+ (image?B('x','Remove',"change(()=>{delete p.bgPhoto;delete p.bgMargin})"):B('palette','Custom colour',"pickerPanel('bg')")))
+ if(image)s+=range('bgMargin','Background margin',0,180)+D('Adjust background photo',range('bgZoom','Zoom',1,5,.05)+range('bgPanX','Horizontal',-1,1,.01)+range('bgPanY','Vertical',-1,1,.01)+range('bgSoft','Blur',0,35)+range('bgFade','Opacity',0,100)+B('rotate-ccw','Reset photo',"change(()=>Object.assign(p,{bgZoom:1,bgPanX:0,bgPanY:0,bgFade:100,bgSoft:0,bgMargin:32}))",'wide'))
+ const blocked=seamActive()&&['Grid','Art'].includes(p.creative)
+ s+=blocked?row(B('','Turn off Blend to adjust spacing',"set('seams',false,true)")):range('gap','Photo spacing',0,80)
+ return s+range('radius','Rounded corners',0,180)
+}
+function collageBorder(){
+ let s=row(['Canvas','Each photo'].map(k=>B('',k,"set('edgeAt','"+k+"',true)",p.edgeAt===k?'on':'')).join(''))+collageSelect('Border style',borderNames.map(k=>[k,k==='None'?'No border':k]),p.edgeType,"set('edgeType',this.value,true)")
+ if(p.edgeType!=='None')s+=collagePalette('edgeColor','Border colour')+range('edgeWidth','Thickness',1,40)+D('Border details',colorRow('edgeEnd','Second colour')+range('edgeStep','Spacing',6,120)+range('edgeInset','Inset',0,100)+range('edgeOpacity','Opacity',0,100))
+ return s+D('Preview border styles',designButtons(borderNames,'edgeType',name=>"set('edgeType','"+name+"',true)"))
+}
 function collage(n,addPhotos){
- if(section=='Border')return row(B('arrow-left','Collage',"section='Layout';ui()")+'<b>Borders</b>')+frameUI()
- if(n<2)return B('','Borders',"section='Border';ui()",'wide')+'<h2>Collage</h2><p>Add at least two photos to explore layouts and styles.</p>'+addPhotos+color('bg','Background')+colors('bg')
- let panes='<div class=chips>'+['Layout','Blend','Map','Styles','Free','Creative','Shape','Spacing','Border'].map(t=>B('',t,`section='${t}';if(section==='Free'){change(()=>p.creative='Free')}else ui()`,section==t?'on':'')).join('')+'</div>'
- let s=section=='Map'?mapCollageUI():section=='Blend'?blendUI():section=='Free'?freeControls():section=='Styles'?artGallery(n):section=='Creative'?D('Directional blend layouts',specialLayouts())+designButtons(creatives,'creative',n=>`set('creative','${n}',true)`)+(p.creative=='Blend'?range('feather','Blend width',10,100):'')+range('gap','Spacing',0,65):section=='Layout'?row('<b>'+n+' photos</b><i></i>'+B('layout-grid','120 grids',`cat='All';browse()`,'accent flat'))+choices(n):section=='Shape'?'<div class=tiles>'+shapes.map((v,i)=>B('',`<span class="mask mask${i}"></span>${v}`,`set('shape','${v}',true)`,p.shape==v?'on':'')).join('')+'</div>':range('gap','Spacing',0,80)+range('radius','Corners',0,180)+color('bg','Background')+colors('bg')
- return panes+s+row((n<10||sample?addPhotos:'')+B('shuffle','Shuffle','change(()=>{for(let i=p.photos.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[p.photos[i],p.photos[j]]=[p.photos[j],p.photos[i]]}})'))+(section=='Free'?'':thumbs())
+ if(n<2)return '<div class=cPanel>'+(section==='Spacing'?collageColours():section==='Border'?B('arrow-left','Back to collage',"collagePage('Layout')",'flat')+collageBorder():'<p>Choose two or more photos for a collage.</p>'+addPhotos+collagePalette('bg','Background')+B('square-pen','Borders',"collagePage('Border')",'wide'))+'</div>'
+ const more=['Shape','Border','Map'].includes(section)
+ const group=more?'More':section==='Spacing'||section==='Blend'?section:'Layout'
+ const target=p.creative==='Free'?'Free':p.creative==='Art'?'Styles':p.creative==='Mix'?'Directional':p.creative==='Grid'?'Layout':'Creative'
+ const tabs=collageTabs([['Layout','Layout'],['Spacing','Colour'],['Blend','Blend'],['More','More']],group,'cNav',{More:'Shape',Layout:group==='Layout'?section:target})
+ let content=''
+ if(more){
+  content=collageTabs([['Shape','Shape'],['Border','Border'],['Map','Map']],section,'cSub')
+  if(section==='Map')content+=mapCollageUI()
+  else if(section==='Border')content+=collageBorder()
+  else content+='<div class=tiles>'+shapes.map((v,i)=>B('','<span class="mask mask'+i+'"></span>'+v,"set('shape','"+v+"',true)",p.shape===v?'on':'')).join('')+'</div>'
+ }else if(group==='Spacing')content=collageColours()
+ else if(group==='Blend')content=blendUI()
+ else content=collageLayouts(n)
+ const actions=row((n<10||sample?addPhotos:'')+B('shuffle','Shuffle','change(()=>{for(let i=p.photos.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[p.photos[i],p.photos[j]]=[p.photos[j],p.photos[i]]}})'))
+ return '<div class=cPanel>'+tabs+content+'<div class=cPhotos>'+actions+(section==='Free'||section==='Blend'&&p.seams&&p.singleFade?'':thumbs())+'</div></div>'
 }
 function toolGrid(){return '<div class=tiles>'+[['sliders-horizontal','Settings'],['crop','Crop'],['rotate-cw','Rotate'],['scaling','Ratio'],['image-plus','Add Photo Layer'],['layers','Map Design'],['layers','Layers'],['stamp','Watermark'],['panels-top-left','Bars'],['palette','Background'],['square-pen','Borders'],['save','Save draft'],['folder','Projects'],['pencil','Rename'],['rotate-ccw','Reset']].map(([ic,t])=>B(ic,t,({Settings:'themes()','Map Design':'mapPicker()','Add Photo Layer':"pick('overlay')",'Save draft':'save(true)',Projects:'home(true)',Rename:'rename()',Reset:'resetEdits()',Rotate:"go('Crop')",Borders:"go('Collage');section='Border';ui()",Background:"section='Spacing';go('Collage')" ,Ratio:'ratioPanel()'})[t]||`switchTool('${t}')`)).join('')+'</div>'}
 function ratioPanel(){show('Image ratio','<div class=tiles>'+[...Object.keys(ratios),'Custom'].map(t=>B('',t,`dialog.close();ratioChange('${t}')`,p.ratio==t?'on':'')).join('')+'</div>')}

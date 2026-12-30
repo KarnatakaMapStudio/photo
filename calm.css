@@ -197,3 +197,41 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
 #panel .textRail button{flex:none;padding:6px 12px;min-height:36px;font-size:13px}
 #panel details{min-width:0}
 #panel .settingLine{gap:8px}
+
+/* Collage tools only */
+#panel .cPanel{min-width:0;padding-bottom:14px}
+#panel .cNav,#panel .cSub{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--wash);padding:4px;border-radius:14px;margin-bottom:12px}
+#panel .cNav{position:sticky;top:-16px;z-index:3;box-shadow:0 -6px 0 5px var(--paper),0 5px 0 var(--paper)}
+#panel .cSub{grid-template-columns:repeat(3,minmax(0,1fr));padding:0;background:none}
+#panel .cNav button,#panel .cSub button{font-size:13px;min-height:40px;padding:5px 1px;background:none;color:var(--muted);border:none;border-radius:10px;white-space:nowrap}
+#panel .cNav button.on{color:var(--btn);background:var(--a)}
+#panel .cSub button.on{background:var(--tone);color:var(--a)}
+#panel .cSelectors{display:flex;gap:8px;margin-bottom:12px}
+#panel .cSelectors select{min-width:0;flex:1 1 0}
+#panel .cPanel select{width:100%;border:1px solid var(--line);min-height:42px;padding:8px;font-size:14px;border-radius:10px;text-overflow:ellipsis}
+#panel .cGallery,#panel .cPanel .stylesGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#panel .cGallery button,#panel .cPanel .stylesGrid button{padding:6px;border:1px solid var(--line);border-radius:11px;min-width:0;flex-direction:column;gap:2px;background:var(--field)}
+#panel .cPanel .scheme{display:block;width:100%;fill:var(--muted);stroke:var(--field);stroke-width:4}
+#panel .cPanel .on .scheme{fill:var(--a);stroke:var(--tone)}
+#panel .cPanel .cGallery .on,#panel .cPanel .stylesGrid .on{background:var(--tone);border-color:var(--a);box-shadow:inset 0 0 0 1px var(--a)}
+#panel .cLabel,#panel .cSwitch{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;min-height:42px}
+#panel .cSwitch input{appearance:none;padding:0;width:45px;height:26px;flex:none;border:none;background:var(--muted);border-radius:20px;cursor:pointer;margin:0}
+#panel .cSwitch input:checked{background:var(--a)}
+#panel .cSwitch input:before{content:'';display:block;border-radius:50%;background:var(--paper);width:20px;height:20px;margin:3px;transition:transform .12s}
+#panel .cSwitch input:checked:before{transform:translateX(19px)}
+#panel .cLabel .cCustom{display:flex;align-items:center;gap:7px;font-size:12px;padding:6px 8px;min-height:38px}
+.cSample{width:22px;height:22px;border-radius:7px;box-shadow:inset 0 0 0 1px #80808066}
+#panel .cPalette{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:5px 0}
+#panel .cPalette button{position:relative;background:none;min-height:42px;border:0;padding:0;min-width:0}
+#panel .cPalette button:before{content:'';position:absolute;width:min(85%,34px);aspect-ratio:1;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #8885}
+#panel .cPalette button[aria-pressed=true]:before{outline:2px solid var(--a);outline-offset:2px}
+#panel .cPalette svg{position:relative;color:white;background:#0008;border-radius:50%;padding:2px;width:18px;height:18px}
+#panel .cPanel .cPhotos{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+#panel .cPanel .row>button{min-width:0;min-height:40px;font-size:13px}
+#panel .cPanel h4{font-size:14px;margin:12px 0 3px;font-weight:600}
+#panel .cPanel .row>.wide{width:auto}
+#panel .cPanel input[type=range]{height:34px;accent-color:var(--a)}
+#panel .cPanel .designs{max-height:none}
+@media(max-width:740px){#panel .cNav{top:32px}}
+@media(max-height:510px) and (orientation:landscape){#panel .cNav{top:-10px}}
+@media(max-width:340px){#panel .cNav button{font-size:12px}}

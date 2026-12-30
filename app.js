@@ -375,7 +375,7 @@ else{if(!p.photos.length){if(!p.ratioSet)p.ratio=ids.length==1?'Original':'1:1';
 if(first){undo=[];ui()};navigator.storage?.persist?.().catch(()=>{})})}
 
 function transaction(method,...args){return new Promise((ok,no)=>{let tx=db.transaction('projects','readwrite'),r=tx.objectStore('projects')[method](...args);tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)})}
-function pack(){let photos={};for(let f of [...p.photos,...p.layers])if(files[f.id])photos[f.id]=files[f.id]
+function pack(){let photos={};if(p.bgPhoto&&files[p.bgPhoto])photos[p.bgPhoto]=files[p.bgPhoto];for(let f of [...p.photos,...p.layers])if(files[f.id])photos[f.id]=files[f.id]
 return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
@@ -392,6 +392,7 @@ async function readDraft(id,dup){if(opening)return;opening=true;try{let a=await 
 function rename(){show('Project name',`<input class=wide id=rn value="${esc(p.name)}">`+B('check','Save',`p.name=$('rn').value||'Untitled';dialog.close();ui();save(true)`,'primary wide'))}
 async function backup(){await send(new Blob([JSON.stringify(pack())]),'kps')}
 function restore(){choose('*/*',false,async ([f])=>{let a=JSON.parse(await f.text());if(!a.p||!Array.isArray(a.p.photos)||a.p.photos.length>10||!Array.isArray(a.p.layers))throw Error()
+if(a.p.bgPhoto&&(!Object.hasOwn(a.photos||{},a.p.bgPhoto)||!['bgZoom','bgPanX','bgPanY','bgFade','bgSoft','bgMargin'].every(k=>Number.isFinite(a.p[k]))))throw Error()
 if(a.p.shades!==undefined&&(!Array.isArray(a.p.shades)||a.p.shades.some(v=>!v||!shadeKinds.includes(v.type)||!hexOK(v.color)||!hexOK(v.end)||(v.middle!=null&&!hexOK(v.middle))||['rotation','start','finish','power'].some(k=>v[k]!=null&&(!Number.isFinite(v[k])||Math.abs(v[k])>360))||['strength','softness','left','up','sw','sh','blurAmount','angle'].some(k=>!Number.isFinite(v[k])||v[k]<0||v[k]>360))))throw Error()
 if(a.p.creative==='Art'&&(!Number.isInteger(a.p.family)||!collections[a.p.family]||!Number.isInteger(a.p.variant)||a.p.variant<0||a.p.variant>11))throw Error()
 for(let o of [a.p,a.p.top,a.p.bottom,...a.p.layers,...a.p.photos]){
