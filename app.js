@@ -33,14 +33,14 @@ function font(f){c.font=(o.italic?'italic ':'')+f.weight+' '+f.size+'px "'+f.fon
 let units=[]
 for(let {segment:t,index:j} of segment.segment(o.text)){
 let prev=units.at(-1)
-if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
+if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
 else units.push({t,j})}
 for(let {t,j} of units){
 if(t=='\n'){lines.push([]);width=0;continue}
 let f=o;for(let r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
 if(legacy(f.font)){if(/[ಀ-೿]/.test(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
 font(f);let m=c.measureText(t)
-if(m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
+if(!(bar&&o.fitLines)&&m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
 for(let seg of segments){let end=seg.index+seg.segment.length;if(c.measureText(t.slice(0,end)).width>max&&cut)break;if(!t.slice(0,end).endsWith("್"))cut=end}
 if(cut&&cut<t.length){units.splice(units.findIndex(u=>u.j===j)+1,0,{t:t.slice(cut),j:j+cut});t=t.slice(0,cut);m=c.measureText(t)}}let w=m.width;as=Math.max(as,m.actualBoundingBoxAscent);de=Math.max(de,m.actualBoundingBoxDescent);step=Math.max(step,f.size*o.line)
 if(width+w>max&&width&&!(bar&&o.fitLines)){lines.push([]);width=0}
@@ -49,11 +49,28 @@ let widths=lines.map(l=>l.reduce((a,b)=>a+b.w,0)),W=bar?1000:Math.max(...widths)
 step=Math.max(step,A+E);let H=Math.ceil(step*(lines.length-1)+A+E+2*pad)
 if(measure)return [W,H,Math.max(...widths)+2*pad]
 c.save();c.lineJoin='round'
-if(!bar)textBack(c,o,W,H)
+if(!bar){
+ let left=0,right=0,top=0,bottom=0
+ lines.forEach((l,j)=>{
+  let [x,y]=o.offsets?.[j]||[0,0],bend=(o.curve||0)*widths[j]/500
+  left=Math.min(left,x);right=Math.max(right,x)
+  top=Math.min(top,y+Math.min(0,bend));bottom=Math.max(bottom,y+Math.max(0,bend))
+ })
+ c.save();c.translate((left+right)/2,(top+bottom)/2)
+ textBack(c,o,W+right-left+2*((o.padX??o.pad)-o.pad),H+bottom-top+2*((o.padY??o.pad)-o.pad));c.restore()
+}
 lines.forEach((l,i)=>{
 let avail=bar?max:W-2*o.pad,w=widths[i],x=o.align=='left'||o.align=='justify'?-avail/2:o.align=='right'?avail/2-w:-w/2,y=-H/2+pad+A+i*step,spaces=l.filter(e=>e.t==' ').length
+if(!bar){
+ const shift=o.offsets?.[i]||[0,0];x+=shift[0];y+=shift[1]
+ if(c===ctx&&o.lineMove&&L()===o&&tab==='Text'&&!o.locked)moveLine(c,o,i,x-30,y-A/2)
+}
+const startX=x,lineW=Math.max(1,w)
 for(let e of l){let {t,f,w}=e;font(f);c.save();c.globalAlpha*=o.ink/100;c.fillStyle=inkPaint(c,o,f,W,H,y,A,E);relief(c,o,t,x,y)
-if(!bar&&['Arc','Circle'].includes(o.effect)){let rad=o.effect=='Circle'?Math.max(110,widths[i]/6):430,a=(x+w/2)/rad;c.translate(rad*Math.sin(a),y+rad*(1-Math.cos(a))-(o.effect=='Circle'?rad:40));c.rotate(a);c.translate(-x-w/2,-y)}
+if(!bar&&o.curve){
+ const u=(x+w/2-startX)/lineW*2-1,k=o.curve*lineW/500
+ c.translate(x+w/2,y+k*(1-u*u));c.rotate(Math.atan(-4*k*u/lineW));c.translate(-x-w/2,-y)
+}else if(!bar&&['Arc','Circle'].includes(o.effect)){let rad=o.effect=='Circle'?Math.max(110,widths[i]/6):430,a=(x+w/2)/rad;c.translate(rad*Math.sin(a),y+rad*(1-Math.cos(a))-(o.effect=='Circle'?rad:40));c.rotate(a);c.translate(-x-w/2,-y)}
 if(['3D','Long shadow'].includes(o.effect)){c.save();c.fillStyle=o.shade;for(let k=o.effect=='3D'?o.depth*2:o.depth*7;k>0;k--)c.fillText(t,x+k,y+k);c.restore()}
 let angle=o.direction*Math.PI/180,scale=c.getTransform().a
 c.shadowColor=(o.effect=='Neon'?f.color:o.shade)+Math.round(o.shadeAlpha*2.55).toString(16).padStart(2,'0');c.shadowBlur=Math.abs(scale)*(['Glow','Neon'].includes(o.effect)?25:o.blur);c.shadowOffsetX=o.shadow*Math.cos(angle)*scale;c.shadowOffsetY=o.shadow*Math.sin(angle)*scale
@@ -62,7 +79,7 @@ c.fillText(t,x,y);if(['Diamond','Glitter'].includes(o.effect)){c.save();c.shadow
 c.restore();x+=w+(o.align=='justify'&&i<lines.length-1&&spaces&&t==' '?(avail-widths[i])/spaces:0)
 }})
 c.restore();return [W,H]}
-let handles=null;function render(out=C,res=1200){
+let handles=null;function render(out=C,res=1200){if(out===C){lineDots=[];barRects={}}
 let c=out.getContext('2d'),im=pics[p.photos[0]?.id],rot=p.photos[0]?.r%180==90,ratio=(p.ratio=='Custom'?p.custom:0)||ratios[p.ratio]||(im?(rot?im.height/im.width:im.width/im.height):1)
 defaults12();h=1000/ratio;Y=p.top.text&&!p.top.hiddenBar?p.top.height:0;let bot=p.bottom.text&&!p.bottom.hiddenBar?p.bottom.height:0;let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
 let ow=Math.round(1000*z),oh=Math.round(total*z);if(out===C)lastSize={total,original:im?(rot?im.height:im.width):1080};out.width=ow;out.height=oh;c.scale(out.width/1000,out.height/total);c.imageSmoothingQuality=out===C?'medium':'high';c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,total,90,false,500,total/2):p.bg;c.fillRect(0,0,1000,total);c.save();c.translate(0,Y);c.beginPath();c.rect(0,0,1000,h);c.clip()
@@ -70,12 +87,12 @@ if(out===C)previewPhotos(c,ow,oh);else creativeCells(c)
 shadePaint(c);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
 function draw(x,y){c.save();c.translate(x,y);c.globalAlpha=o.opacity/100;c.rotate(o.r*Math.PI/180);c.transform(o.sx*o.flip,0,o.skew/100,o.sy,0,0)
 let W=o.w,H=W*pics[o.id]?.height/pics[o.id]?.width
-if(o.kind=='Overlay'){c.save();c.translate(-W/2,-H/2);picture(c,{...photo(o.id)},W,H,o.shape,o.round);c.restore()}else [W,H]=lettering(c,o)
-if(out===C&&i===sel&&!drag&&o.mode=='Single'&&!o.locked){
+if(o.kind==='Map')H=drawMap(c,o);else if(o.kind=='Overlay'){c.save();c.translate(-W/2,-H/2);picture(c,{...photo(o.id)},W,H,o.shape,o.round);c.restore()}else [W,H]=lettering(c,o)
+if(out===C&&i===sel&&!drag&&!(tab==='Text'&&o.lineMove)&&o.mode=='Single'&&!o.locked){
  let m=c.getTransform(),map=(u,v)=>[(m.a*u+m.c*v+m.e)*1000/out.width,(m.b*u+m.d*v+m.f)*total/out.height-Y]
  handles={resize:map(W/2,H/2),rotate:map(W/2,-H/2)}
  if(handles.rotate[1]<20||handles.rotate[0]>980)handles.rotate=map(-W/2,-H/2)
- if(o.kind==='Text'||o.kind==='Watermark'){
+ if(o.kind==='Text'||o.kind==='Watermark'||o.kind==='Map'){
   const clampCorner=([a,b])=>[Math.max(40,Math.min(960,a)),Math.max(40,Math.min(h-40,b))]
   const candidates=[map(-W/2,-H/2),map(-W/2,H/2),map(W/2,-H/2)].map(clampCorner)
   const corner=candidates.find(([a,b])=>Object.values(handles).every(([x,y])=>Math.hypot(a-x,b-y)>85&&Math.hypot(a-o.x*1000,b-o.y*h)>58))
@@ -94,7 +111,7 @@ if(out===C&&i===sel&&!drag&&o.mode=='Single'&&!o.locked){
 bounds[i]=[x,y,W*o.sx,H*o.sy];c.restore()}
 if(o.mode=='Grid'||o.mode=='Diagonal'){for(let y=0;y<=h+o.gap;y+=o.gap)for(let x=0;x<=1000+o.gap;x+=o.gap)draw(x+o.x*o.gap-(y/o.gap%2)*o.gap/2,y+o.y*o.gap)}
 else draw(o.x*1000,o.y*h)})
-if(out===C)guideLines(c);c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
+if(out===C){guideLines(c);markLines(c)}c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
 if(out===C&&tab=='Crop'&&boxes[ix]){let [x,y,w,d,path]=boxes[ix];c.save();c.translate(0,Y);c.clip(path);c.strokeStyle='rgba(255,255,255,.62)';c.lineWidth=1.6;c.beginPath();for(let k of [1/3,2/3]){c.moveTo(x+w*k,y);c.lineTo(x+w*k,y+d);c.moveTo(x,y+d*k);c.lineTo(x+w,y+d*k)}c.stroke();c.restore()}if(out===C){fit();let d=$('dims');if(d)d.textContent=(p.ratio=='Custom'?Number(p.custom.toFixed(3))+':1':p.ratio)+' · '+out.width+' × '+out.height+' preview'}}
 function fit(){let s=$('stage'),z=zoom*Math.min((s.clientWidth-28)/C.width,(s.clientHeight-18)/C.height);C.style.width=Math.max(1,C.width*z)+'px';C.style.height=Math.max(1,C.height*z)+'px'}
 new ResizeObserver(fit).observe($('stage'))
@@ -103,10 +120,15 @@ new ResizeObserver(fit).observe($('stage'))
 const L=()=>p.layers[sel],F=()=>p.photos[ix],O=()=>tab=='Shade'?shadeCurrent():tab=='Bars'?p[barKey]:['Photos','Crop'].includes(tab)?F():tab=='Collage'?p:L()
 function remember(){undo.push(copy(p));if(undo.length>45)undo.shift();redo=[];dirty=true}
 function change(fn,redraw=true){remember();fn();update(redraw)}
-function update(redraw=true){if(redraw)ui();render();dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
-function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
-function go(t){let needsPaint=tab=='Crop'||t=='Crop'||sel>=0||handles;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
-function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{O()[k]=v;if(k==="bg"&&O()===p)p.bgGrad=false;if(k=='text'){const label=document.querySelector('.fontpick .specimen');if(label)label.outerHTML=sampleHTML(O().font,v,O().weight);O().runs=[];O().hiddenBar=false};if(k=='layout')p.creative='Grid';if(k=='color'&&metallic[O().effect])O().effect='Plain';if(tab=='Bars')syncBars(O());if(k=='mode'){O().r=v=='Diagonal'?-35:0;O().x=v=='Corner'?.8:.5;O().y=v=='Corner'?.92:.5}},r)}
+function update(redraw=true){if(redraw)ui();render();if(tab==='Bars')rememberBar(O());dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
+function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
+function go(t){let needsPaint=tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
+function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
+ if(k==='size'){let delta=v-O().size;for(let field of ['firstSize','secondSize'])O()[field]=clampAt((O()[field]||O().size)+delta,12,250)}
+ if(k==='color')O().firstInk=v
+}if(tab==='Bars'&&k==='fitLines')O().captionMode='Manual'
+if(tab==='Bars'&&k==='captionMode'&&v==='Two lines')O().firstInk??=O().color
+O()[k]=v;if(k==='pad'&&tab==='Text')O().padX=O().padY=v;if(k==="bg" &&O()===p)p.bgGrad=false;if(k=='text'){const label=document.querySelector('.fontpick .specimen');if(label)label.outerHTML=sampleHTML(O().font,v,O().weight);O().runs=[];O().hiddenBar=false};if(k=='layout')p.creative='Grid';if(k=='color'&&metallic[O().effect])O().effect='Plain';if(tab=='Bars')syncBars(O());if(k=='mode'){O().r=v=='Diagonal'?-35:0;O().x=v=='Corner'?.8:.5;O().y=v=='Corner'?.92:.5}},r)}
 function range(k,t,a,b,s=1){return H(`<output>${O()[k]}</output>${t}`)+`<input type=range min="${a}" max="${b}" step="${s}" value="${O()[k]}" oninput="this.previousElementSibling.firstChild.value=this.value;set('${k}',+this.value)">`}
 const options=(arr,v)=>arr.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join(''),select=(k,t,arr)=>H(t)+`<select onchange="set('${k}',${typeof arr[0]=='number'?'+':''}this.value,true)">${options(arr,O()[k])}</select>`,color=colorRow,toggle=(k,t,n)=>B(n,t,`set('${k}',!O().${k},true)`,O()[k]?'on':'',k),shapes=['Rectangle','Oval','Diamond','Heart','Hexagon','Star']
 function rememberColor(c){recent=[c,...recent.filter(x=>x!=c)].slice(0,14);try{localStorage.colors=JSON.stringify(recent)}catch{}}
@@ -116,7 +138,7 @@ let mini={}
 function thumb(id){if(!mini[id]){let c=document.createElement('canvas');c.width=c.height=110;picture(c.getContext('2d'),photo(id),110,110,'Rectangle',0);mini[id]=c.toDataURL('image/jpeg')}return mini[id]}
 function writing(){return ['Text','Watermark','Bars'].includes(tab)}
 function removeWords(){
- if(!writing()||O()?.locked)return
+ if((!writing()&&tab!=='Map')||O()?.locked)return
  if(tab==='Bars'){set('text','',true);return}
  if(!L()||L().kind!==tab)return
  drag=null;lastTextTap=null
@@ -160,10 +182,10 @@ else if(tab=='Layers'){
 s+='<div class=layerRows>';s+=p.layers.map((v,i)=>row(B('',esc((v.text||(v.kind==='Overlay'?'Photo layer':v.kind)).slice(0,13)),`sel=${i};go(L().kind)`)+B(v.hidden?'eye-off':'eye','',`change(()=>p.layers[${i}].hidden=!p.layers[${i}].hidden)`,'','Visibility')+B(v.locked?'lock':'lock-open','',`change(()=>p.layers[${i}].locked=!p.layers[${i}].locked)`,'','Lock'))).reverse().join('')||'<p>Add text, a watermark or an overlay to manage layers here.</p>'
 s+='</div>'+H('Link movement')+p.layers.map((v,i)=>`<label><input type=checkbox ${v.group?'checked':''} onchange="change(()=>p.layers[${i}].group=this.checked)"> ${esc((v.text||(v.kind==='Overlay'?'Photo layer':v.kind)).slice(0,16))}</label><br>`).join('')
 }else{
-let plus=B('plus',tab==='Overlay'?'Add Photo Layer':'Add '+tab.toLowerCase(),tab=='Overlay'?"pick('overlay')":`add('${tab}')`,'primary wide');s=''
+let plus=tab==='Map'?'':B('plus',tab==='Overlay'?'Add Photo Layer':'Add '+tab.toLowerCase(),tab=='Overlay'?"pick('overlay')":`add('${tab}')`,'primary wide');s=''
 if(l?.kind==tab){
 if(l.locked)s+=B('lock','Unlock','change(()=>L().locked=false)','wide')
-else {let actions=row(B('copy','','change(()=>{let v=copy(L());delete v.shadeId;v.y+=.05;sel=p.layers.push(v)-1})','','Duplicate')+B('arrow-up','','move(1)','','Forward')+B('arrow-down','','move(-1)','','Backward')+B('trash-2','','change(()=>{p.layers.splice(sel,1);sel=-1})','','Delete'));s+=(tab=='Overlay'?range('w','Width',20,2000)+range('opacity','Opacity',0,100)+row(B('refresh-cw','Replace',"pick('swap')")+B('flip-horizontal','Flip','set("flip",-O().flip)'))+select('shape','Mask',shapes)+range('round','Corners',0,300):editor(l,false))+D('Position & transform',range('x','Horizontal',0,1,.001)+range('y','Vertical',0,1,.001)+range('r','Rotate',-180,180)+range('opacity','Opacity',0,100)+range('sx','Stretch X',.2,4,.05)+range('sy','Stretch Y',.2,4,.05)+range('skew','Skew',-100,100)+B('flip-horizontal','Flip','set("flip",-O().flip)'))+actions}
+else {let actions=row(B('copy','','change(()=>{let v=copy(L());delete v.shadeId;v.y+=.05;sel=p.layers.push(v)-1})','','Duplicate')+B('arrow-up','','move(1)','','Forward')+B('arrow-down','','move(-1)','','Backward')+B('trash-2','','change(()=>{p.layers.splice(sel,1);sel=-1})','','Delete'));s+=(tab==='Map'?mapControls(l):tab=='Overlay'?range('w','Width',20,2000)+range('opacity','Opacity',0,100)+row(B('refresh-cw','Replace',"pick('swap')")+B('flip-horizontal','Flip','set("flip",-O().flip)'))+select('shape','Mask',shapes)+range('round','Corners',0,300):editor(l,false))+D('Position & transform',range('x','Horizontal',0,1,.001)+range('y','Vertical',0,1,.001)+range('r','Rotate',-180,180)+range('opacity','Opacity',0,100)+range('sx','Stretch X',.2,4,.05)+range('sy','Stretch Y',.2,4,.05)+range('skew','Skew',-100,100)+B('flip-horizontal','Flip','set("flip",-O().flip)'))+actions}
 }else s+='<p>Choose a layer on the canvas or add a new one.</p>';s+=plus
 }
 $('panel').innerHTML=s;miniatures();$('panel').dataset.tool=tab;if(same){document.querySelectorAll('#panel details').forEach(e=>e.open=opened.includes(e.id||e.firstChild.textContent));document.querySelectorAll('#panel .strip,#panel .chips,#panel .designs,#panel .looks').forEach((e,i)=>e[e.matches(".designs,.looks")?'scrollTop':'scrollLeft']=scrolls[i]||0);$('side').scrollTop=prev}else $('side').scrollTop=0
@@ -175,11 +197,11 @@ function scaleBy(d){zoom=Math.max(.4,Math.min(4,zoom+d));ui();fit()}
 function resetEdits(){if(confirm('Reset formatting, crops and layers?'))change(()=>{p={...fresh(),id:p.id,name:p.name,photos:p.photos.map(v=>photo(v.id)),gap:p.photos.length>1?12:0};sel=-1;tab='Collage'})}
 
 
-function fixedUI(){return row(`<label><input type=checkbox ${p.fixed?'checked':''} onchange="change(()=>p.fixed=this.checked)"> Include bars in selected ratio</label>`)}
+function fixedUI(){return row(`<label><input type=checkbox ${p.fixed?'checked':''} onchange="change(()=>p.fixed=this.checked)"> Include bar inside ratio</label>`)}
 let drop=false;function pos(e){let b=C.getBoundingClientRect();return [(e.clientX-b.left)*1000/b.width,(e.clientY-b.top)*1000/b.width-Y]}
 let fingers=new Map(),pinch
 const span=()=>{let [a,b]=[...fingers.values()];return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
-function release(e){fingers.delete(e.pointerId);if(pinch&&fingers.size<2){pinch=null;update()}}
+function release(e){fingers.delete(e.pointerId);if(drag?.pinchSpan&&fingers.size<2){drag=null;update()}if(pinch&&fingers.size<2){pinch=null;update()}}
 let pendingRemove=null
 C.onpointercancel=e=>{pendingRemove=null;release(e)}
 C.onpointerup=e=>{
@@ -191,9 +213,10 @@ C.onpointerdown=e=>{
 if(paintSession)return
 pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
  fingers.set(e.pointerId,e);C.setPointerCapture(e.pointerId)
- if(fingers.size>1){if(!pinch&&F()&&tab=='Crop'){remember();pinch={start:span(),z:F().z};drag=null}return}
+ if(fingers.size>1){if(drag?.barBox){drag.pinchSpan=span();drag.start=drag.f.size;drag.first=drag.f.firstSize||drag.start;drag.second=drag.f.secondSize||drag.start;return}if(!pinch&&F()&&tab=='Crop'){remember();pinch={start:span(),z:F().z};drag=null}return}
 }
-if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){ensureSheet();barKey=y<0?'top':'bottom';go('Bars');$('words').select();return}
+if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){onBar(e,x,y);return}
+if(lineGrab(e,x,y))return
 if(tab==='Shade'){
  const o=shadeCurrent(),box=o&&overlayBox(o)
  if(!o||o.hidden||!box)return
@@ -206,9 +229,9 @@ for(let [type,[u,v]] of Object.entries(handles))if(Math.hypot(x-u,y-v)<(type==='
 if(type==='remove'){pendingRemove={id:e.pointerId,layer:L(),x:e.clientX,y:e.clientY};C.setPointerCapture(e.pointerId);return}
 drag={x,y,f:L(),resize:type=='resize',rotate:type=='rotate',r:L().r,start:L().w||L().size,cx:b[0],cy:b[1]};C.setPointerCapture(e.pointerId);return}}
 const textOnly=writing()
-let i=bounds.findLastIndex((b,i)=>b&&(!textOnly||p.layers[i].kind!=='Overlay')&&!p.layers[i].locked&&Math.abs(x-b[0])<b[2]/2+10&&Math.abs(y-b[1])<b[3]/2+10)
-if(textOnly&&i<0)return
-if(!textOnly)ensureSheet()
+let i=bounds.findLastIndex((b,i)=>b&&(!textOnly||!['Overlay','Map'].includes(p.layers[i].kind))&&!p.layers[i].locked&&Math.abs(x-b[0])<b[2]/2+10&&Math.abs(y-b[1])<b[3]/2+10)
+if((textOnly||tab==='Map')&&i<0)return
+if(!textOnly&&tab!=='Map')ensureSheet()
 if(i>=0){
  sel=i;tab=L().kind
  const now=Date.now()
@@ -232,14 +255,30 @@ if(fingers.has(e.pointerId))fingers.set(e.pointerId,e)
 if(pinch&&F()){F().z=Math.min(6,Math.max(1,Math.round(100*pinch.z*span()/pinch.start)/100));render();return}
 if(!drag)return
 let [x,y]=pos(e),{a,b,f,group}=drag,dx=x-drag.x,dy=y-drag.y
-if(!drag.moved){if(Math.hypot(dx,dy)<3)return;lastTextTap=null;remember();drag.moved=true}
+if(!drag.moved){if(!drag.pinchSpan&&Math.hypot(dx,dy)<3)return;lastTextTap=null;remember();drag.moved=true}
+if(drag.barBox){
+ const t=drag.barBox
+ if(drag.pinchSpan||drag.sizing)sizeCaption(f,drag.pinchSpan?span()/drag.pinchSpan:Math.max(.1,1+dx/260+dy/180))
+ else{
+  let x1=clampAt(t.x+dx,-t.dx,t.dx),y1=clampAt(t.y+dy,-t.dy,t.dy)
+  f.barX=Math.round((Math.abs(x1)<8?0:x1)-t.ax*t.dx)
+  f.barY=Math.round((Math.abs(y1)<3?0:y1)-t.ay*t.dy)
+ }
+ render();return
+}
+if(drag.dot){
+ const m=drag.dot.m,det=m.a*m.d-m.b*m.c
+ if(!det)return
+ f.offsets??=[];f.offsets[drag.dot.i]=[a+(m.d*dx-m.c*dy)*C.width/1000/det,b+(m.a*dy-m.b*dx)*C.width/1000/det]
+ render();return
+}
 if(drag.overlay){
  const limit=n=>Math.max(0,Math.min(100,Math.round(n)))
  f.left=limit(a+dx*100/drag.width);f.up=limit(b+dy*100/drag.height);render();return
 }
 if(drag.frame){f.frameX=Math.max(0,Math.min(1,a+dx/1000));f.frameY=Math.max(0,Math.min(1,b+dy/h));render();return}
 if(drag.rotate){f.r=Math.round(drag.r+180/Math.PI*(Math.atan2(y-drag.cy,x-drag.cx)-Math.atan2(drag.y-drag.cy,drag.x-drag.cx)));f.r=((f.r%360+540)%360)-180;render();return}
-if(drag.resize){let ov=f.kind=='Overlay';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));render();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
+if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));render();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
 if(L()){f.x=snap(a+dx/1000);f.y=snap(b+dy/h);for(let k of ['x','y']){let a=p.layers.filter(v=>v!==f&&!v.hidden&&!v.group).map(v=>v[k]);for(let x of a){if(Math.abs(f[k]-x)<.009)f[k]=x;for(let y of a)if(x!==y&&Math.abs(f[k]-(x+y)/2)<.007)f[k]=(x+y)/2}}
 if(f.group)for(let [v,j,k] of group){v.x=j+f.x-a;v.y=k+f.y-b}}
 else{let r=f.r*Math.PI/180;f.dx=clamp(a+f.flip*(dx*Math.cos(r)+dy*Math.sin(r))*2/boxes[ix][2]);f.dy=clamp(b+f.fy*(dy*Math.cos(r)-dx*Math.sin(r))*2/boxes[ix][3])}
@@ -267,7 +306,7 @@ return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());mini={};let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
 for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
 for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
@@ -284,6 +323,7 @@ if(a.p.creative==='Art'&&(!Number.isInteger(a.p.family)||!collections[a.p.family
 for(let o of [a.p,a.p.top,a.p.bottom,...a.p.layers,...a.p.photos]){
 if(!o||Object.keys(o).some(k=>['__proto__','prototype','constructor'].includes(k)))throw Error()
 for(let [k,v] of Object.entries(o)){if(['name','text'].includes(k)){if(typeof v!='string')throw Error();continue}
+if(k==='offsets'&&Array.isArray(v)&&v.every(z=>z===null||Array.isArray(z)&&z.length===2&&z.every(Number.isFinite)))continue
 if(['top','bottom','layers','photos','runs','shades'].includes(k))continue
 if(typeof v=='string'&&!/^[A-Za-z0-9 #.:-]+$/.test(v)||typeof v=='object')throw Error()}
 if(o.barGap!==undefined&&(!Number.isFinite(o.barGap)||o.barGap<1))throw Error();if(o.height!==undefined&&(!(typeof o.height=='number')||o.height<1||o.height>500))throw Error();if(o.kind&&['Grid','Diagonal'].includes(o.mode)&&!(typeof o.gap=='number'&&o.gap>=100))throw Error()}

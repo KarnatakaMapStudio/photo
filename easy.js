@@ -146,15 +146,6 @@ function toolRail(){
  }
 }
 let fontReady
-function twoLines(){
- let o=O(),t=o.text,cut=t.indexOf('\n')
- if(cut<0){
-  let spaces=[...t.matchAll(/ /g)].map(m=>m.index)
-  if(!spaces.length)return msg('Type two lines or separate words with a space')
-  cut=spaces.sort((a,b)=>Math.abs(a-t.length/2)-Math.abs(b-t.length/2))[0]
- }
- change(()=>{o.text=t.slice(0,cut)+'\n'+t.slice(cut+1);o.color='#ffffff';o.runs=[{a:cut+1,b:t.length,style:{color:'#ffe233'}}];o.fitLines=true;o.size=48;o.line=1.13})
-}
 // Cache only the photo composition. Full-resolution export always draws originals.
 let photoCache
 function previewPhotos(c,w,d){

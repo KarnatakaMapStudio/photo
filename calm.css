@@ -174,3 +174,7 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
  #paintSheet #hexCode{font-size:14px;padding-inline:4px}
  #side #pickTabs button{font-size:11px}
 }
+
+#modal .mapChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#modal .mapChoices~select{display:block;width:100%;max-width:100%;margin-bottom:12px}
+#panel #actualSize{display:block;min-height:1.5em;margin:4px 0}

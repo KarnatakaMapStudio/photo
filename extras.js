@@ -56,15 +56,14 @@ function projectFonts(){
 }
 function barUI(o){
  return `<div class=row><b>Bar height</b><i></i><label><input type=checkbox ${p.linkBars!==false?'checked':''} onchange="change(()=>{p.linkBars=this.checked;if(this.checked)p.top.height=p.bottom.height=O().height})"> Link both</label></div><input type=range min=30 max=340 value="${o.height}" oninput="change(()=>{O().height=+this.value;if(p.linkBars!==false)p.top.height=p.bottom.height=+this.value},false)">`+
- D('Bar color & alignment',range('barOpacity','Opacity',0,100)+select('valign','Vertical alignment',['Top','Center','Bottom'])+select('align','Horizontal alignment',['left','center','right'])+range('pad','Padding',0,60))+fixedUI()
+ D('Bar color & alignment',range('barOpacity','Opacity',0,100)+select('valign','Vertical alignment',['Top','Center','Bottom'])+select('align','Horizontal alignment',['left','center','right'])+range('pad','Padding',0,60))
 }
 function drawBar(c,o,y,H){
  if(!H)return
  c.save();c.translate(500,y);c.beginPath();c.rect(-500,-H/2,1000,H);c.clip()
  c.globalAlpha=o.barOpacity/100;c.fillStyle=o.bgGrad?fillGradient(c,hexOK(o.bgMid)?[o.bg,o.bgMid,o.bgEnd]:[o.bg,o.bgEnd],1000,H,o.bgAngle,o.bgRadial):o.bg;c.fillRect(-500,-H/2,1000,H);c.globalAlpha=1
  let margin=o.barEdge=='None'?0:Math.min(H*.23,o.barWidth*3);if(margin){c.save();c.translate(-500,-H/2);frame12(c,1000,H,o.barEdge,o.barLine,o.barLine2,o.barWidth,o.barGap);c.restore()}
- let [,m,wide]=lettering(c,o,true,true),s=Math.min(1,(1000-margin*2)/wide,(H-margin*2)/m),dy=(H-margin*2-m*s)/2
- c.translate((o.align=='left'?-1:o.align=='right'?1:0)*(500-o.pad)*(1-s),o.valign=='Top'?-dy:o.valign=='Bottom'?dy:0);c.scale(s,s);lettering(c,o,true);c.restore()
+ captionDraw(c,o,H,margin);c.restore()
 }
 const bgNames=['None','Solid','Gradient','Rounded','Pill','Ribbon','Brush','Highlight','Torn paper','Glass','Bubble','News','Slanted','Flag','Neon','Floral','Comic','3D','Underline','Double','Ticket','Hexagon','Wave']
 const borderNames=['None','Solid','Dotted','Dashed','Dash dot','Double','Triple','Gradient','Rainbow','Neon','Shadow','Flower','Leaves','Heart','Star','Zigzag','Wave','Corners','Temple','Filmstrip','Dots duo','Diamond','Scallop']
@@ -137,6 +136,7 @@ function textBack(c,o,W,H){
 
 function creativeCells(c){
  let k=p.creative,n=p.photos.length
+ if(k==='Mix'&&n>=2)return blendPhotos(c)
  if(k==='Free'&&n>=2)return freeFrames(c)
  if(k=='Art'&&n>=2)return drawArt(c)
  if(k=='Grid'||n<2)return drawCells(c)
@@ -194,8 +194,8 @@ function miniatures(){
  else{c.fillStyle='#e8e5ff';c.fillRect(0,0,140,80);for(let j=0;j<3;j++){c.save();c.translate(70+(j-1)*38,40);c.rotate((j-1)*(i%3)*.17);c.fillStyle=[a,b,'#fe9a68'][j];c.beginPath();c.roundRect(-19,-23,38,46,i%2?19:5);c.fill();c.restore()}}
  }
 }
-function backgroundUI(o){
- return D('Text background · add or remove',designButtons(bgNames,'design',n=>`change(()=>{O().design='${n}';O().alpha=${n=='None'?0:100};O().round=22;O().bgGrad=false})`)+colors('bg')+color('bgEnd','Second color')+range('alpha','Opacity',0,100)+range('round','Corners',0,100)+range('pad','Padding',0,100))
+function backgroundUI(o){o.padX??=o.pad;o.padY??=o.pad
+ return D('Text background · add or remove',designButtons(bgNames,'design',n=>`change(()=>{O().design='${n}';O().alpha=${n=='None'?0:100};O().round=22;O().bgGrad=false})`)+colors('bg')+color('bgEnd','Second color')+range('alpha','Opacity',0,100)+range('round','Corners',0,100)+range('padX','X padding',0,150)+range('padY','Y padding',0,150))
 }
 function frameUI(){
  return row(['Canvas','Each photo'].map(k=>B('',k,`set('edgeAt','${k}',true)`,p.edgeAt==k?'on':'')).join(''))+designButtons(borderNames,'edgeType',n=>`set('edgeType','${n}',true)`)+colors('edgeColor')+color('edgeColor','Border color')+color('edgeEnd','Second color')+range('edgeWidth','Thickness',1,40)+range('edgeStep','Spacing',6,120)+range('edgeInset','Inset',0,100)+range('edgeOpacity','Opacity',0,100)

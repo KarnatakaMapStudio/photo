@@ -97,6 +97,7 @@ function inkChanges(state){
  if(key==='color'){
   if(overlay&&ramp)Object.assign(values,{type:'Gradient',color:ramp[0],middle:ramp[1],end:ramp[2],count:3})
   if(!overlay){
+   if(state.bar&&lineMode(target)==='Two lines')values.firstInk=value
    if(metallic[target.effect])values.effect='Plain'
    if(ramp)Object.assign(values,{grad:true,stops:3,color:ramp[0],mid:ramp[1],end:ramp[2],effect:'Plain'})
   }
