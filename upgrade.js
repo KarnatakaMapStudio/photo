@@ -172,7 +172,7 @@ function syncFloat(){
  let el=$('floatBar')
  if(!el){
   el=document.createElement('div');el.id='floatBar';document.body.append(el)
-  el.innerHTML='<span title="Drag toolbar">⠿</span>'+[['pencil','Edit',"$('words').focus();$('words').select()"],['type','Font','faceList()'],['palette','Colour',"pickerPanel('color')"],['copy','Duplicate','duplicateText()'],['','<b style="font-size:14px;line-height:17px">│ │</b>Lines','breakPanel()'],['lock','Lock','change(()=>L().locked=true)'],['trash-2','Delete','removeWords()']].map(v=>B(v[0],v[1],v[2])).join('')
+  el.innerHTML='<span title="Drag toolbar">⠿</span>'+[['pencil','Edit',"$('words').focus();$('words').select()"],['type','Font','faceList()'],['palette','Colour',"pickerPanel('color')"],['copy','Duplicate','duplicateText()'],['lock','Lock','change(()=>L().locked=true)'],['trash-2','Delete','removeWords()']].map(v=>B(v[0],v[1],v[2])).join('')
   el.querySelector('button:nth-child(5)').style.flex='1.55'
   el.addEventListener('click',e=>{if(e.target.closest('button'))dismissFloat()})
   new ResizeObserver(()=>{if(floatOwner)syncFloat()}).observe($('stage'))
@@ -201,7 +201,7 @@ function duplicateText(){change(()=>{let v=copy(L());v.y=Math.min(.97,v.y+.06);s
 function clearView(){clean=!clean;render();$('previewToggle').textContent=clean?'Show controls':'Clean preview'}
 function nudges(o){
  o.nudge??=1
- return D('Precise position',row([['←',-1,0],['↑',0,-1],['↓',0,1],['→',1,0]].map(([s,x,y])=>B('',s,'nudge('+x+','+y+')')).join(''))+range('nudge','Step',1,30)+toggle('fixedPos','Lock position','lock')+toggle('equalLines','Equal line widths','type')+toggle('fitWidth','Fit to width','scaling')+range('textWidth','Text box width',100,1000)+range('wave','Wave',-100,100)+range('perspective','Perspective',-80,80)+B('rotate-ccw','Reset shape',"change(()=>Object.assign(O(),{curve:0,wave:0,perspective:0,equalLines:false,fitWidth:false,textWidth:1000,skew:0,sx:1,sy:1,r:0}))",'wide'))
+ return D('Precise position',row([['←',-1,0],['↑',0,-1],['↓',0,1],['→',1,0]].map(([s,x,y])=>B('',s,'nudge('+x+','+y+')')).join(''))+range('nudge','Step',1,30)+toggle('fixedPos','Lock position','lock')+toggle('equalLines','Equal line widths','type')+toggle('fitWidth','Fit to width','scaling')+range('wave','Wave',-100,100)+range('perspective','Perspective',-80,80)+B('rotate-ccw','Reset shape',"change(()=>Object.assign(O(),{curve:0,wave:0,perspective:0,equalLines:false,fitWidth:false,wrapBox:false,textWidth:1000,skew:0,sx:1,sy:1,r:0}))",'wide'))
 }
 function nudge(x,y){const o=O();if(!o.fixedPos)change(()=>{o.x=clampAt(o.x+x*o.nudge/1000,0,1);o.y=clampAt(o.y+y*o.nudge/h,0,1)})}
 function advancedDefaults(o){
@@ -314,8 +314,7 @@ function wordOptions(o,bar){
  return D('Words & lines',row(['Letters','Words','Lines'].map((k,i)=>B('',k,'change(()=>Object.assign(O(),{byLetter:'+(!i)+',byLine:'+(i===2)+'}))',(o.byLetter?0:o.byLine?2:1)===i?'on':'')).join(''))+
  '<div class=chipline>'+tag+'</div>'+colorRow('highlight','Highlight')+range('pieceSize','Size',12,250)+
  row(B('','Apply to selection','applyPiece()')+B('','Clear styles',"set('runs',[],true)"))+
- (!bar?toggle('moveWords','Move words on canvas','move')+B('','Reset word positions',"set('wordPoints',[],true)",'wide'):'')+
- B('','Adjust line breaks','breakPanel()','wide'))
+ (!bar?toggle('moveWords','Move words on canvas','move')+B('','Reset word positions',"set('wordPoints',[],true)",'wide'):''))
 }
 function choosePiece(a,b){const o=O();o.pieceStart=a;o.pieceEnd=b;ui();$('words').setSelectionRange(a,b)}
 function applyPiece(){
@@ -372,11 +371,10 @@ function batchText(action){
  }})
 }
 function textRail(bar){
- const tabs=['Text','│ │ Lines','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?[]:['Shape','Position']),'Presets']
+ const tabs=['Text','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?[]:['Shape','Position']),'Presets']
  return '<div class="chips textRail">'+tabs.map(k=>B('',k,"jumpText('"+k+"')")).join('')+'</div>'
 }
 function jumpText(k){
- if(k==='│ │ Lines')return breakPanel()
  let details=Array.from($('panel').querySelectorAll('details'))
  const find=s=>details.find(el=>el.firstChild.textContent.startsWith(s))
  let el=({Text:find('Words & lines'),Fill:$('fillStart'),Stroke:$('outlines'),Shadow:$('shadows'),Bars:find('Bar style'),BG:find('Text background'),Effects:$('looks'),Shape:find('Text lines'),Position:find('Precise'),Presets:find('Presets')})[k]
