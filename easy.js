@@ -164,13 +164,13 @@ function previewSource(im){
 }
 function releaseMasks(){
  if(!blendCache)return
- for(const entry of blendCache.entries)if(entry)entry.mask.width=entry.tile.width=0
+ for(const entry of blendCache.entries)if(entry){entry.mask.width=entry.tile.width=0;if(entry.source)entry.source.width=0}
  blendCache=null
 }
-function makeBlendKey(q,fast){
- return JSON.stringify([p.id,p.creative,p.layout,p.family,p.variant,p.gap,p.radius,p.shape,p.fadePower,p.fadeWidth,p.fadeSoft,p.singleFade,
+function makeBlendKey(q,fast,adjusting){
+ return JSON.stringify([p.id,p.creative,p.layout,p.family,p.variant,p.gap,p.radius,p.shape,adjusting,adjusting?null:[p.fadePower,p.fadeWidth,p.fadeSoft],p.singleFade,
  p.feather,p.mixMode,p.mixAngle,p.mixWidth,p.mixPos,h,q.canvas.width,q.canvas.height,fast,
- p.photos.map(f=>[f.frameW,f.frameH,f.fadeWidth,f.fadePower,f.fadeSoft])])
+ p.photos.map(f=>adjusting?[f.frameW,f.frameH]:[f.frameW,f.frameH,f.fadeWidth,f.fadePower,f.fadeSoft])])
 }
 function previewPhotos(c,w,d){
  const {top,bottom,layers,shades,...layout}=p
@@ -187,11 +187,12 @@ function previewPhotos(c,w,d){
   const matrix=c.getTransform()
   q.setTransform(matrix.a*cw/w,0,0,matrix.d*ch/d,0,matrix.f*ch/d)
   q.imageSmoothingQuality=fast?'low':'medium'
+  const adjusting=!!rangeGesture?.dataset?.blend
   if(seamActive()){
-   const token=makeBlendKey(q,fast)
+   const token=makeBlendKey(q,fast,adjusting)
    if(blendCache?.token!==token){releaseMasks();blendCache={token,entries:[]}}
   }else releaseMasks()
-  previewPass={fast,entries:blendCache?.entries}
+  previewPass={fast,adjusting,entries:blendCache?.entries}
   try{composePhotos(q)}finally{previewPass=null}
   photoCache={key,base,boxes}
  }

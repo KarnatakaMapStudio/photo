@@ -77,6 +77,7 @@ body.landing #home .row.qhead{margin:24px 0 12px;gap:10px}
 #panel details{margin-top:9px}
 #panel h4{margin-top:15px;margin-bottom:7px}
 #panel .modes button{flex:1 1 0!important}
+#panel input[type=range]{touch-action:none;user-select:none;-webkit-user-select:none}
 #panel input[type=range],#modal input[type=range]{height:28px;display:block;cursor:pointer}
 input[type=checkbox]{accent-color:var(--a);width:17px;height:17px;vertical-align:middle}
 #panel textarea,#panel input,#modal input,#modal select,#panel select{max-width:100%}

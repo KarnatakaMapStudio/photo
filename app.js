@@ -121,7 +121,9 @@ function queueDragPreview(){
  previewFrame=requestAnimationFrame(()=>{previewFrame=null;if(drag||pinch||rangeGesture)render()})
 }
 let handles=null;function render(out=C,res=1200){if(out===C){
+ clearTimeout(settleRange)
  if(previewFrame!==null){cancelAnimationFrame(previewFrame);previewFrame=null}
+ if(rangeGesture||drag?.moved||pinch)res=Math.min(res,600)
  lineDots=[];barRects={}}
 let c=out.getContext('2d'),im=pics[p.photos[0]?.id],rot=p.photos[0]?.r%180==90,ratio=(p.ratio=='Custom'?p.custom:0)||ratios[p.ratio]||(im?(rot?im.height/im.width:im.width/im.height):1)
 defaults12();h=1000/ratio;Y=heightFor(c,p.top);let bot=heightFor(c,p.bottom);let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
@@ -174,20 +176,53 @@ new ResizeObserver(fit).observe($('stage'))
 const L=()=>p.layers[sel],F=()=>p.photos[ix],O=()=>tab=='Shade'?shadeCurrent():tab=='Bars'?p[barKey]:['Photos','Crop'].includes(tab)?F():tab=='Collage'?p:L()
 function remember(){undo.push(copy(p));if(undo.length>45)undo.shift();redo=[];dirty=true}
 // A slider gesture is one edit, even if the browser sends many input events.
-let rangeGesture=null,rangeEvent=null
+let rangeGesture=null,rangeEvent=null,settleRange
 document.addEventListener('input',e=>{
- if(e.target.type!=='range'||!['Collage','Crop','Photos'].includes(tab)||!e.target.closest('#panel'))return
+ if(e.target.type!=='range'||!e.target.closest('#panel'))return
  rangeEvent=e.target
 },true)
 document.addEventListener('input',()=>{rangeEvent=null})
 function finishRange(){
  if(!rangeGesture)return
+ // Paint the final position before doing a detailed pass between gestures.
+ if(previewFrame!==null)render()
  rangeGesture=null;rangeEvent=null
- update(false)
+ update(false,false)
+ clearTimeout(settleRange)
+ settleRange=setTimeout(()=>{if(!landing&&!rangeGesture&&!drag&&!pinch)render()},140)
 }
 document.addEventListener('change',e=>{if(e.target===rangeGesture)finishRange()},true)
-document.addEventListener('pointercancel',finishRange,true)
-document.addEventListener('pointerdown',e=>{if(rangeGesture&&e.target!==rangeGesture)finishRange()},true)
+// Capture touch drags so the scrolling tool sheet cannot take the slider.
+let rangeTouch=null
+function trackRange(e){
+ const t=rangeTouch
+ if(!t||e.pointerId!==t.id)return
+ const {el,left,width}=t,lo=Number(el.min||0),hi=Number(el.max||100)
+ const old=el.value
+ el.value=lo+(hi-lo)*clampAt((e.clientX-left)/width,0,1)
+ if(el.value!==old)el.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function releaseRange(e){
+ if(!rangeTouch||rangeTouch.id!==e.pointerId)return
+ if(e.type==='pointerup')trackRange(e)
+ const {el}=rangeTouch
+ rangeTouch=null
+ el.dispatchEvent(new Event('change',{bubbles:true}))
+}
+document.addEventListener('pointerdown',e=>{
+ const el=e.target
+ if(rangeTouch)return
+ if(rangeGesture&&el!==rangeGesture)finishRange()
+ if(el.type!=='range'||!el.closest('#panel')||el.disabled||e.pointerType!=='touch'||e.isPrimary===false)return
+ const rect=el.getBoundingClientRect()
+ if(rect.width<=16)return
+ e.preventDefault()
+ el.setPointerCapture(e.pointerId)
+ rangeTouch={el,id:e.pointerId,left:rect.left+8,width:rect.width-16}
+ trackRange(e)
+},true)
+document.addEventListener('pointermove',trackRange,true)
+for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,releaseRange,true)
 document.addEventListener('focusout',e=>{if(e.target===rangeGesture)finishRange()},true)
 function change(fn,redraw=true){
  if(rangeEvent&&!redraw){
@@ -196,7 +231,7 @@ function change(fn,redraw=true){
  }
  remember();fn();update(redraw)
 }
-function update(redraw=true){if(redraw)ui();render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
+function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
 function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
 function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
@@ -304,7 +339,7 @@ if(lineGrab(e,x,y))return
 if(tab==='Shade'){
  const o=shadeCurrent(),box=o&&overlayBox(o)
  if(!o||o.hidden||!box)return
- if(box[4]&&!ctx.isPointInPath(box[4],x,y))return
+ if(box[4]){ctx.save();ctx.resetTransform();const hit=ctx.isPointInPath(box[4],x,y);ctx.restore();if(!hit)return}
  drag={x,y,f:o,a:o.left,b:o.up,overlay:true,width:box[2],height:box[3]}
  C.setPointerCapture(e.pointerId);return
 }

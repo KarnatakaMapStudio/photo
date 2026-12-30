@@ -53,7 +53,7 @@ function blendUI(){
  const toggle='<label class=cSwitch>Blend photo edges<input type=checkbox '+(p.seams?'checked':'')+' onchange="set(\'seams\',this.checked,true)"></label>'
  const slider=(k,t)=>{
   const v=(p.singleFade?F()?.[k]:null)??p[k]
-  return H('<output>'+v+'</output>'+t)+'<input type=range aria-label="'+t+'" min=0 max=100 value="'+v+'" oninput="adjustSeam(this,\''+k+'\')">'
+  return H('<output>'+v+'</output>'+t)+'<input type=range data-blend="true" aria-label="'+t+'" min=0 max=100 value="'+v+'" oninput="adjustSeam(this,\''+k+'\')">'
  }
  return toggle+(p.seams?
   row(B('','All photos',"set('singleFade',false,true)",p.singleFade?'':'on')+B('','One photo',"set('singleFade',true,true)",p.singleFade?'on':''))+
@@ -76,14 +76,14 @@ function surface(w,d){
  const t=document.createElement('canvas');t.width=Math.max(1,Math.ceil(w));t.height=Math.max(1,Math.ceil(d));return t
 }
 // Blur only the alpha mask. Replicate edge pixels so the outer canvas stays opaque.
-function smoothMask(a,w,d,r,passes){
- let b=new Float32Array(a.length)
+function smoothMask(a,w,d,radius,passes,b){
+ const r=Math.floor(radius),frac=radius-r,scale=1/(2*radius+1)
  function sweep(src,dst,n,m,step,stride){
   for(let j=0;j<m;j++){
    let start=j*stride,sum=src[start]*(r+1)
    for(let k=1;k<=r;k++)sum+=src[start+Math.min(k,n-1)*step]
    for(let i=0;i<n;i++){
-    dst[start+i*step]=sum/(2*r+1)
+    dst[start+i*step]=(sum+frac*(src[start+Math.max(0,i-r-1)*step]+src[start+Math.min(n-1,i+r+1)*step]))*scale
     sum+=src[start+Math.min(n-1,i+r+1)*step]-src[start+Math.max(0,i-r)*step]
    }
   }
@@ -98,8 +98,10 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
  const power=(value('fadePower')??100)/100,width=value('fadeWidth')??52,soft=value('fadeSoft')??75
  const z=Math.hypot(c.getTransform().a,c.getTransform().b),q=Math.min(z,(previewPass?(previewPass.fast?180:420):900)/Math.max(1000,h))
  const cols=Math.ceil(1000*q),rows=Math.ceil(h*q)
- const passes=1+Math.round(soft/50),r=Math.round(Math.min(w,d,Math.min(1000,h)/Math.sqrt(p.photos.length))*q*.0026*width/Math.sqrt(passes))
- const margin=r*passes+2
+ const adjusting=previewPass?.adjusting,passes=2
+ const unit=Math.min(w,d,Math.min(1000,h)/Math.sqrt(p.photos.length))*q*.0026/Math.sqrt(passes)
+ const r=unit*width
+ const margin=Math.ceil(adjusting?unit*100:r)*passes+2
  let l=Math.floor(x*q)-margin,t=Math.floor(y*q)-margin,endX=Math.ceil((x+w)*q)+margin,endY=Math.ceil((y+d)*q)+margin
  if(tiled){l=Math.max(0,l);t=Math.max(0,t);endX=Math.min(cols,endX);endY=Math.min(rows,endY)}
  const W=endX-l,H=endY-t
@@ -108,32 +110,47 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
  const cache=previewPass?.entries
  const id=cache&&JSON.stringify([f,x,y,w,d,s,round,z])
  const entry=cache?.[i]
- if(entry&&entry.id===id){c.drawImage(entry.tile,l/q,t/q,sw,sh);return true}
+ if(!adjusting&&entry&&entry.id===id){c.drawImage(entry.tile,l/q,t/q,sw,sh);return true}
  // Shared masks depend on the layout and neighbouring masks, never on crop.
- let mask=entry?.mask
- if(!mask){
- mask=surface(W,H)
- const m=mask.getContext('2d',{willReadFrequently:true})
- m.setTransform(q,0,0,q,-l,-t)
- if(path)m.clip(path)
- m.translate(x,y);shape(m,w,d,s,round);m.fillRect(0,0,w,d)
- const pixels=m.getImageData(0,0,W,H),data=pixels.data,a=new Float32Array(W*H)
- for(let j=0;j<a.length;j++)a[j]=data[4*j+3]
- if(r&&power)smoothMask(a,W,H,r,passes)
- const shared=tiled&&s==='Rectangle'&&!round
- if(shared)seamSum??=new Float32Array(cols*rows)
- for(let j=0;j<a.length;j++){
-  let n=4*j+3,v=power*a[j]+(1-power)*data[n]
-  if(shared){
-   const slot=(t+Math.floor(j/W))*cols+l+j%W,total=seamSum[slot]+=v
-   if(total>0)v=255*v/total
+ // Keep immutable coverage and unmasked photo pixels for this drag only.
+ let {mask,work,source}=entry||{}
+ if(!mask||adjusting){
+  if(!work){
+   mask=surface(W,H)
+   const m=mask.getContext('2d',{willReadFrequently:true})
+   m.save();m.setTransform(q,0,0,q,-l,-t)
+   if(path)m.clip(path)
+   m.translate(x,y);shape(m,w,d,s,round);m.fillRect(0,0,w,d);m.restore()
+   const pixels=m.getImageData(0,0,W,H),raw=new Uint8Array(W*H)
+   for(let j=0;j<raw.length;j++)raw[j]=pixels.data[4*j+3]
+   work={m,pixels,raw,a:new Float32Array(W*H),b:new Float32Array(W*H)}
   }
-  data[n]=v
+  const {m,pixels,raw,a,b}=work,data=pixels.data
+  const shared=tiled&&s==='Rectangle'&&!round,sharp=(100-soft)/100
+  if(shared)seamSum??=new Float32Array(cols*rows)
+  // Strength and softness only remap the falloff, so reuse the blur.
+  if(work.radius!==r){
+   a.set(raw)
+   if(r)smoothMask(a,W,H,r,passes,b)
+   work.radius=r
+  }
+  for(let j=0;j<a.length;j++){
+   const u=a[j]/255
+   const alpha=r?u+sharp*(u*u*(3-2*u)-u):u
+   let v=power*255*alpha+(1-power)*raw[j]
+   if(shared){
+    const slot=(t+Math.floor(j/W))*cols+l+j%W,total=seamSum[slot]+=v
+    if(total>0)v=255*v/total
+   }
+   data[4*j+3]=v
+  }
+  m.putImageData(pixels,0,0)
  }
- m.putImageData(pixels,0,0)
- }
- const tile=entry?.tile||surface(sw*z,sh*z),g=tile.getContext('2d')
- if(entry){g.globalCompositeOperation='source-over';g.clearRect(0,0,tile.width,tile.height)}
+ const tile=entry?.tile||surface(sw*z,sh*z),dest=tile.getContext('2d')
+ if(entry){dest.globalCompositeOperation='source-over';dest.clearRect(0,0,tile.width,tile.height)}
+ if(!source){
+ if(adjusting)source=surface(tile.width,tile.height)
+ const g=source?source.getContext('2d'):dest
  g.imageSmoothingQuality=c.imageSmoothingQuality
  g.scale(tile.width/sw,tile.height/sh);g.translate(-left,-top)
  // Reflect just the overhang instead of zooming the user's crop.
@@ -142,9 +159,12 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
   g.save();g.translate(u>0?2*w:0,v>0?2*d:0);g.scale(u?-1:1,v?-1:1)
   picture(g,f,w,d,'Rectangle',0);g.restore()
  }
- g.resetTransform();g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,tile.width,tile.height)
+ g.resetTransform()
+ }
+ if(source)dest.drawImage(source,0,0)
+ dest.globalCompositeOperation='destination-in';dest.drawImage(mask,0,0,tile.width,tile.height)
  c.drawImage(tile,l/q,t/q,sw,sh)
- if(cache)cache[i]={mask,tile,id}
+ if(cache)cache[i]={mask,tile,id,source,work:adjusting?work:null}
  else tile.width=mask.width=0
  return true
 }
