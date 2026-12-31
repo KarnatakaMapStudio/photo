@@ -203,7 +203,7 @@ public final class MainActivity extends Activity {
                 appearance=parsed;glass=glossy;darkTheme=night;runOnUiThread(()->dialogColors());
             }catch(IllegalArgumentException ignored){}
         }
-        @JavascriptInterface public void exitApp(){runOnUiThread(()->{if(!isFinishing())finish();});}
+        @JavascriptInterface public void exitApp(){runOnUiThread(()->{if(!isFinishing())MainActivity.this.finish();});}
 
         private Uri uri;
         private OutputStream stream;
