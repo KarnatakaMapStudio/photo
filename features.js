@@ -8,11 +8,11 @@ function receiveGeometry(key,data){
  outlines[key]=rows
 }
 function loadGeo(key){
- if(!/^(collagemaps|geo(Base|[0-9]{1,2}))$/.test(key))return Promise.reject(Error('Invalid region'))
+ if(!/^(?:collagemaps|geo(?:Base|[0-9]|[12][0-9]|30))$/.test(key))return Promise.reject(Error('Invalid region'))
  if(outlines[key])return Promise.resolve()
  return loadingGeo[key]??=new Promise((ok,no)=>{
   const script=document.createElement('script')
-  script.src=key+'.js'
+  script.src=key+'.js?v=20b'
   script.onload=()=>outlines[key]?ok():script.onerror()
   script.onerror=()=>{delete loadingGeo[key];no(Error('Map unavailable'))}
   document.head.append(script)
@@ -23,26 +23,26 @@ function mapPicker(){
  const selectRegion=(arr,i,code)=>'<select onchange="'+code+';mapPicker()">'+arr.map((a,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+esc(a)+'</option>').join('')+'</select>'
  show('Map Design','<div class="mapChoices">'+['India','Karnataka','District','Taluk'].map(k=>B('',k,"regionMode='"+k+"';mapPicker()",regionMode===k?'on':'')).join('')+'</div>'+
  (['District','Taluk'].includes(regionMode)?H('Karnataka district')+selectRegion(districts.map(a=>a[0]),regionD,'regionD=+this.value;regionT=0'):'')+
- (regionMode==='Taluk'?H('Taluk')+selectRegion(districts[regionD][1],regionT,'regionT=+this.value'):'')+B('plus','Add map','insertMap(this)','primary wide'))
+ (regionMode==='Taluk'?H('Taluk')+selectRegion(districts[regionD][1],regionT,'regionT=+this.value'):'')+B('plus','Add map','insertMap(this)','primary wide')+B('upload','Import GeoJSON','mapImportPicker()','wide'))
 }
 async function insertMap(button){
  const geo=['District','Taluk'].includes(regionMode)?'geo'+regionD:'geoBase',unit=regionMode==='District'?'D':regionMode==='Taluk'?String(regionT):regionMode
- button.disabled=true
+ button.disabled=true;button.textContent='Loading map…'
  try{
  await loadGeo(geo)
  if(!button.isConnected)return
- const ratio=outlines[geo][unit][0]
+ if(!Object.hasOwn(outlines[geo],unit))throw Error('Unknown boundary');const ratio=outlines[geo][unit][0]
  dialog.close()
  change(()=>{tab='Map';sel=p.layers.push({...txt('Map'),geo,unit,w:Math.min(620,h*.75/ratio),paint:'#258b78',filled:false,edgeColor:'#101820',edgeWidth:4,edgeOpacity:100,edgeType:'Solid',inside:false})-1})
  $('side').scrollTop=0
- }catch{button.disabled=false;button.textContent='Retry loading map'}
+ }catch{if(button.isConnected){button.disabled=false;button.textContent='Retry loading map'}}
 }
 function mapControls(o){
  return row('<b>Map Design</b><i></i>'+B('x','','removeWords()','flat','Remove map'))+row(B('','Transparent',"set('filled',false,true)",!o.filled?'on':'')+B('','Fill colour',"set('filled',true,true)",o.filled?'on':''))+(o.filled?colorRow('paint','Fill colour'):'')+
- colorRow('edgeColor','Border colour')+select('edgeType','Border style',['Solid','Dotted','Dashed'])+range('edgeWidth','Thickness',.5,28,.5)+range('edgeOpacity','Border opacity',0,100)+(outlines[o.geo][o.unit][3]?toggle('inside','Internal boundaries','layers'):'<small>No internal boundaries available</small>')+range('w','Width',30,1800)+range('r','Rotation',-180,180)+range('opacity','Map opacity',0,100)
+ colorRow('edgeColor','Border colour')+select('edgeType','Border style',['Solid','Dotted','Dashed'])+range('edgeWidth','Thickness',.5,28,.5)+range('edgeOpacity','Border opacity',0,100)+(outlines[o.geo]?.[o.unit]?.[3]?toggle('inside','Internal boundaries','layers'):'<small>No internal boundaries available</small>')+range('w','Width',30,1800)+range('r','Rotation',-180,180)+range('opacity','Map opacity',0,100)
 }
 function drawMap(c,o){
- const [ratio,shape,inside]=outlines[o.geo][o.unit],d=o.w*ratio
+ const row=outlines[o.geo]?.[o.unit];if(!row)return Math.max(1,o.w);const [ratio,shape,inside]=row,d=o.w*ratio
  c.save();c.translate(-o.w/2,-d/2);c.scale(o.w/4096,d/4096)
  if(o.filled){c.fillStyle=o.paint;c.fill(shape,'evenodd')}
  c.globalAlpha*=o.edgeOpacity/100;c.strokeStyle=o.edgeColor
@@ -53,6 +53,10 @@ function drawMap(c,o){
  if(o.inside){c.clip(shape,'evenodd');c.lineWidth=w*.45;c.stroke(inside)}
  c.restore();return d
 }
+
+// Load the saved vector boundary before any existing map layer is rendered.
+async function ensureProjectMaps(layers){for(const o of layers){if(o.kind!=='Map')continue;if(!Number.isFinite(o.w)||o.w<=0||o.w>2000)throw Error('Invalid map width');await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map boundary');o.filled??=false;o.paint??='#258b78';o.edgeColor??='#101820';o.edgeWidth??=4;o.edgeOpacity??=100;o.edgeType??='Solid';o.inside??=false}}
+
 function specialLayouts(){
  p.mixWidth??=40;p.mixPower??=100;p.mixAngle??=0;p.mixPos??=50;p.mixSoft??=80
  return '<div class=chipline>'+['Horizontal','Vertical','Diagonal','Centre','Radial','Soft edge','Overlay','Custom'].map((k,i)=>B('',k,"chooseBlend("+i+")",p.creative==='Mix'&&p.mixMode===i?'on':'')).join('')+'</div>'+

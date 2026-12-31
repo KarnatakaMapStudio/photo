@@ -5,7 +5,183 @@
 main{grid-column:3;position:relative;display:grid;grid-template-rows:58px minmax(0,1fr) 62px;background:radial-gradient(#dfe2ed .9px,transparent 1px) 0 0/18px 18px,#f2f4fa}.bar,footer{justify-content:center}.bar>* ,footer>div{box-shadow:0 2px 5px #19204909;background:white;border:1px solid var(--line);border-radius:11px;padding:3px}.bar select{width:auto;padding:9px}#stage{overflow:auto;display:flex;padding:12px 24px}canvas{display:block;margin:auto;flex:none;box-shadow:0 6px 22px #151e4224;touch-action:none;cursor:grab}dialog{width:420px;max-width:94%;border:none;border-radius:18px;color:inherit;padding:24px;box-shadow:0 14px 70px #16214333}dialog::backdrop{background:#10163466}#toast{position:fixed;bottom:15%;left:50%;transform:translateX(-50%);background:#19233c;color:white;padding:12px 20px;border-radius:10px;z-index:9;pointer-events:none}img{object-fit:cover;border-radius:7px}aside button.wide{margin-top:6px}#panel{padding-bottom:25px}output{float:right;color:var(--a);font-weight:500}#thumbs{display:flex;gap:6px;overflow:auto}#thumbs button{padding:2px}#thumbs img{width:50px;height:48px}.close{float:right;padding:4px}
 @media(max-width:960px){.desk{display:none}header{padding:0 12px;gap:5px}}
 @media(max-width:740px){body{grid-template:54px minmax(0,1fr) min(32dvh,290px) 66px/100%}main{grid-column:1;grid-row:2;grid-template-rows:45px minmax(0,1fr) 41px}nav{grid-row:4;flex-direction:row;padding:3px;gap:1px;border-top:1px solid var(--line)}nav button{min-width:62px;flex:1;padding:9px 0}aside{grid-row:3;padding:13px 16px;border-top:1px solid var(--line)}header strong{font-size:15px}header button{padding:7px}header .primary{padding:10px}.mobilehide{display:none}.grid{grid-template-columns:repeat(6,1fr);gap:4px}.grid button{height:43px;padding:4px}.bar button,footer button{padding:4px 8px}.bar select{padding:6px}h2{font-size:17px;margin:0 0 10px}#stage{padding:4px 12px}.bar,footer{gap:4px}#dims{font-size:10px}header .primary{padding:9px}header{padding:0 7px}#head strong{font-size:14px}.bar .row,footer .row{gap:2px}body.full{grid-template-columns:100%;grid-template-rows:54px minmax(0,1fr) 0 66px}body.full aside{display:none}}
-#modal .breakChoices{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:600 18px/1.6 "Anek Kannada",sans-serif;margin:12px 0}#modal .breakChoices button{flex:none;min-width:34px;padding:4px;min-height:40px}#modal .breakChoices span{overflow-wrap:anywhere;max-width:100%}
-</style><link rel=stylesheet href="studio.css"><body class=landing><section id=home></section>
-<header id="head"></header><nav id="rail"></nav><aside id="side"><button id=grip aria-label="Resize controls" onclick="sheetSize()"></button><div id="panel"></div></aside><main><div class=bar id=bar></div><div id=stage><canvas id=cv></canvas></div><footer id=foot></footer></main><dialog id=modal></dialog><div hidden id=toast></div>
-<script src="icons.js"></script><script src="layouts.js?v=collage5"></script><script src="studio.js?v=collage5"></script><script src="fflate.js"></script><script src="extras.js?v=studio2"></script><script src="paint.js?v=studio2"></script><link rel=stylesheet href="easy.css"><script src="nudi.js"></script><script src="easy.js?v=live7"></script><link rel=stylesheet href="calm.css?v=live7"><script src="shapes.js?v=collage5"></script><script src="shade.js"></script><script src="features.js?v=studio2"></script><script src="upgrade.js?v=live7"></script><script src="app.js?v=live7"></script></html>
+
+.bootHome{padding:12px}.bootTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bootTiles span{display:grid;place-items:center;min-height:90px;border:1px solid #cddbd7;border-radius:14px;font-weight:650}.stHome{width:100%;margin:16px 0;background:var(--paper);border:1px solid var(--line);padding:18px!important;font-size:16px;justify-content:space-between;border-radius:14px}
+</style><script>
+(function(){try{const m=localStorage.kpsMode||'Auto';document.documentElement.classList.toggle('dark',m==='Dark'||m==='Auto'&&matchMedia('(prefers-color-scheme: dark)').matches)}catch{}})();
+function bootAction(key){if(typeof begin!=='function'){const status=document.querySelector('#cards [role=status]');if(status)status.textContent='Getting the studio ready…';return}if(key==='smart')ST.gallery();else if(key==='import')restore();else if(key==='settings')themes();else if(key==='projects')home(true);else if(key.startsWith('quick'))quick(+key.slice(5));else begin(key)}
+</script><link rel=stylesheet href="studio-bundle.css?v=26"><link rel=preload href="studio-bundle.js?v=27" as=script><body class=landing><section id=home><h1>What will you create?</h1><div class=starts><button onclick="bootAction('photo')">
+<svg
+  class="lucide lucide-image-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M16 5h6" />
+  <path d="M19 2v6" />
+  <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
+  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+  <circle cx="9" cy="9" r="2" />
+</svg>
+Edit photo</button><button onclick="bootAction('collage')">
+<svg
+  class="lucide lucide-layout-dashboard"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="7" height="9" x="3" y="3" rx="1" />
+  <rect width="7" height="5" x="14" y="3" rx="1" />
+  <rect width="7" height="9" x="14" y="12" rx="1" />
+  <rect width="7" height="5" x="3" y="16" rx="1" />
+</svg>
+Collage</button><button onclick="bootAction('poster')">
+<svg
+  class="lucide lucide-type"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <polyline points="4 7 4 4 20 4 20 7" />
+  <line x1="9" x2="15" y1="20" y2="20" />
+  <line x1="12" x2="12" y1="4" y2="20" />
+</svg>
+Text poster</button><button onclick="bootAction('projects')">
+<svg
+  class="lucide lucide-folder"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+</svg>
+My projects</button></div><button class=stHome onclick="bootAction('smart')">
+<svg
+  class="lucide lucide-layout-dashboard"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="7" height="9" x="3" y="3" rx="1" />
+  <rect width="7" height="5" x="14" y="3" rx="1" />
+  <rect width="7" height="9" x="14" y="12" rx="1" />
+  <rect width="7" height="5" x="3" y="16" rx="1" />
+</svg>
+Smart Templates</button><div class="row qhead"><h2>Quick post</h2><small>4:5</small></div><div class=posts><button class=post onclick="bootAction('quick1')"><span class="sample grid1"><u></u></span><span>Single photo<small>1 photo</small></span>
+<svg
+  class="lucide lucide-chevron-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+</button><button class=post onclick="bootAction('quick2')"><span class="sample grid2"><u></u><u></u></span><span>Stacked<small>2 photos</small></span>
+<svg
+  class="lucide lucide-chevron-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+</button><button class=post onclick="bootAction('quick3')"><span class="sample grid3"><u></u><u></u><u></u></span><span>Spotlight<small>3 photos</small></span>
+<svg
+  class="lucide lucide-chevron-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+</button></div><div class="row qhead"><h2>Recent projects</h2></div><div id=cards><div class=blank role=status>Loading your projects…</div></div></section>
+<header id="head"><svg viewBox="0 0 44 44" class=brand><path fill="#33dabb" d="M2 13 22 3l20 10-20 10Z"/><path fill="#5689ea" d="M2 21.5 8 18.5 22 25.5 36 18.5 42 21.5 22 32Z"/><path fill="#8034e9" d="M2 30 8 27l14 7.5L36 27l6 3-20 11Z"/></svg><strong>Photo Studio</strong><i></i><button class=flat aria-label="Import project" onclick="bootAction('import')">
+<svg
+  class="lucide lucide-upload"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <polyline points="17 8 12 3 7 8" />
+  <line x1="12" x2="12" y1="3" y2="15" />
+</svg>
+</button><button class=flat aria-label="Appearance settings" onclick="bootAction('settings')">
+<svg
+  class="lucide lucide-sun-moon"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4" />
+  <path d="M12 2v2" />
+  <path d="M12 20v2" />
+  <path d="m4.9 4.9 1.4 1.4" />
+  <path d="m17.7 17.7 1.4 1.4" />
+  <path d="M2 12h2" />
+  <path d="M20 12h2" />
+  <path d="m6.3 17.7-1.4 1.4" />
+  <path d="m19.1 4.9-1.4 1.4" />
+</svg>
+</button></header><nav id="rail"></nav><aside id="side"><button id=grip aria-label="Resize controls" onclick="sheetSize()"></button><div id="panel"></div></aside><main><div class=bar id=bar></div><div id=stage><canvas id=cv></canvas></div><footer id=foot></footer></main><dialog id=modal></dialog><div hidden id=toast></div>
+<script defer src="studio-bundle.js?v=27"></script></html>

@@ -1,25 +1,36 @@
 
 const brand=`<svg viewBox="0 0 44 44" class=brand><path fill="#33dabb" d="M2 13 22 3l20 10-20 10Z"/><path fill="#5689ea" d="M2 21.5 8 18.5 22 25.5 36 18.5 42 21.5 22 32Z"/><path fill="#8034e9" d="M2 30 8 27l14 7.5L36 27l6 3-20 11Z"/></svg><strong>Photo Studio</strong>`
 let mode=localStorage.kpsMode||'Auto',cat='All',section='Layout',landing=true,library=[],themeMedia=matchMedia('(prefers-color-scheme: dark)')
-function theme(v){mode=v;localStorage.kpsMode=v;document.documentElement.classList.toggle('dark',v=='Dark'||v=='Auto'&&themeMedia.matches);appPalette(localStorage.kpsPalette);if($('themeIcon'))$('themeIcon').innerHTML=I(v=='Auto'?'sun-moon':(v==='Light'?'sun':'moon'))}
+function theme(v){mode=v;localStorage.kpsMode=v;document.documentElement.classList.toggle('dark',v=='Dark'||v=='Auto'&&themeMedia.matches);applyAppPalette(localStorage.kpsPalette);for(const el of document.querySelectorAll('#themeIcon,#stThemeIcon'))el.innerHTML=I(v=='Auto'?'sun-moon':(v==='Light'?'sun':'moon'))}
 themeMedia.onchange=()=>theme(mode)
 function themes(){preferences()}
-function themeBtn(){return '<button class=flat title="Settings" id=themeIcon onclick="themes()">'+I(mode=='Auto'?'sun-moon':(mode==='Light'?'sun':'moon'))+'</button>'}
-function card(a){return '<div class="row record">'+B('layers', '<span>'+esc(a.p.name)+'<small>'+new Date(a.date).toLocaleDateString('en-IN')+' · '+esc(a.p.ratio)+'</small></span>',"readDraft('"+a.p.id+"')",'flat')+B('ellipsis','',"actions('"+a.p.id+"')",'flat','Project options')+'</div>'}
-function actions(id){let a=library.find(d=>d.p.id==id)
- show(esc(a.p.name),[['pencil','Resume editing','readDraft'],['square-pen','Rename','renameDraft'],['copy','Duplicate','duplicateDraft'],['download','Back up','copyOut'],['trash-2','Delete','erase']].map(([ic,t,fn],i)=>B(ic,t,fn+'("'+id+'")',i?'wide':'primary wide')).join(''))}
+function themeBtn(){return '<button class=flat title="Settings" aria-label="Appearance settings" id=themeIcon onclick="themes()">'+I(mode=='Auto'?'sun-moon':(mode==='Light'?'sun':'moon'))+'</button>'}
+function card(a){let id=esc(a.p.id),fn=a.smart?'ST.resume':'readDraft';return '<div class="row record">'+B(a.smart?'layout-dashboard':'layers','<span>'+esc(a.p.name)+'<small>'+new Date(a.date).toLocaleDateString('en-IN')+' · '+esc(a.p.ratio)+(a.smart?' · Smart Template':'')+'</small></span>',fn+"('"+id+"')",'flat')+B('ellipsis','',"actions('"+id+"')",'flat','Project options')+'</div>'}
+function actions(id){let a=library.find(d=>d.p.id==id);if(!a)return;let opts=a.smart?[['pencil','Resume editing','ST.resume'],['square-pen','Rename','renameDraft'],['copy','Duplicate','ST.duplicate'],['download','Back up','ST.draftBackup'],['trash-2','Delete','ST.remove']]:[['pencil','Resume editing','readDraft'],['square-pen','Rename','renameDraft'],['copy','Duplicate','duplicateDraft'],['download','Back up','copyOut'],['trash-2','Delete','erase']];show(esc(a.p.name),opts.map(([ic,t,fn],i)=>B(ic,t,fn+'("'+id+'")',i?'wide':'primary wide')).join(''))}
 async function duplicateDraft(id){let a=await transaction('get',id);a.p.id=uid();a.p.name+=' copy';a.date=Date.now();await transaction('put',a,a.p.id);home(true)}
 async function erase(id){if(!confirm('Delete this project from this device?'))return;await transaction('delete',id);if(p.id===id){dirty=false;localStorage.removeItem('lastProject')}home(true)}
 function renameDraft(id){show('Rename project','<input id=renameInput class=wide value="'+esc(library.find(x=>x.p.id==id).p.name)+'">'+B('check','Save','storeName("'+id+'")','primary wide'))}
-async function storeName(id){let a=await transaction('get',id);a.p.name=$('renameInput').value.trim()||'Untitled';await transaction('put',a,id);home(true)}
+async function storeName(id){if(library.find(d=>d.p.id===id)?.smart)return ST.draftRename(id,$('renameInput').value);let a=await transaction('get',id);a.p.name=$('renameInput').value.trim()||'Untitled';await transaction('put',a,id);home(true)}
 async function copyOut(id){let a=await transaction('get',id);await send(new Blob([JSON.stringify(a)]),'kps',a.p.name)}
-async function home(all=false){clean=false;toolbarPoint=null;
+let homeSequence=0;
+async function home(all=false){clean=false;toolbarPoint=null;dismissFloat();
  dialog.close();if(!landing){await save();if(dirty)return}
- hidePicker();closeFonts();landing=true;document.body.className='landing';library=await projectList()
- startPage(all)
+ hidePicker();closeFonts();landing=true;document.body.className='landing';
+ const ticket=++homeSequence;startPage(all);
+ // Draft I/O is deliberately separate from first paint and both stores load concurrently.
+ const results=await Promise.allSettled([Promise.resolve(studioDbReady).then(projectList),typeof ST!=='undefined'?ST.listDrafts():[]]);
+ if(ticket!==homeSequence||!landing)return;
+ library=results.flatMap(r=>r.status==='fulfilled'?r.value:[]).sort((a,b)=>b.date-a.date);
+ if(!document.getElementById('cards'))return;
+ const cards=document.getElementById('cards');
+ if(!document.getElementById('smartStudio')?.classList.contains('open')){
+  const q=document.getElementById('homeSearch')?.value;
+  cards.innerHTML=q?library.filter(a=>a.p.name.toLowerCase().includes(q.toLowerCase())).map(card).join('')||'<p>No matching drafts.</p>':homeCards(all);
+  if(!all&&library.length&&!document.getElementById('homeSeeAll'))document.getElementById('homeRecentHead')?.insertAdjacentHTML('beforeend','<span id=homeSeeAll>'+B('chevron-right','See all','home(true)','flat accent')+'</span>');
+ }
 }
 function searchDrafts(q){$('cards').innerHTML=library.filter(a=>a.p.name.toLowerCase().includes(q.toLowerCase())).map(card).join('')||'<p>No matching drafts.</p>'}
-function createMenu(){show('New project',B('image','Edit photo',"begin('photo')",'wide')+B('layout-dashboard','Collage · 2–10 photos',"begin('collage')",'wide')+B('type','Text poster',"begin('poster')",'wide')+B('upload','Import project','restore()','wide'))}
+function createMenu(){show('New project',B('image','Edit photo',"begin('photo')",'wide')+B('layout-dashboard','Collage · 2–10 photos',"begin('collage')",'wide')+B('type','Text poster',"begin('poster')",'wide')+B('layout-dashboard','Smart Templates','ST.gallery()','wide')+B('upload','Import project','restore()','wide'))}
 function enter(){
  landing=false;document.body.style.removeProperty('--sheet');document.body.className='';section='Layout';cat='All'
  $('head').innerHTML=B('arrow-left','','home()','flat','Home')+brand+'<i></i><button class="desk flat" id=title onclick="rename()"></button><small class=desk id=status></small><i></i>'+B('undo-2','','historyGo(undo,redo)','flat','Undo')+B('redo-2','','historyGo(redo,undo)','flat','Redo')+themeBtn()+B('download','Export','exportMenu()','primary')

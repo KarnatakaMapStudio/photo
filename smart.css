@@ -1,0 +1,250 @@
+/* Isolated Smart Templates responsive workspace. */
+#smartStudio{display:none;position:fixed;inset:0;z-index:40;background:var(--wash,#f1f4f3);color:var(--ink,#1b2927);font:15px system-ui,sans-serif;grid-template:64px minmax(0,1fr)/78px minmax(300px,390px) minmax(0,1fr);overflow:hidden;isolation:isolate}
+#smartStudio.open{display:grid}
+#smartStudio *{box-sizing:border-box}
+#smartStudio button{background:var(--paper,#fff);color:var(--ink,#1b2927);border:1px solid var(--line,#dce3e0);min-height:40px;border-radius:10px;font-family:inherit;white-space:normal;line-height:1.2;font-weight:600}
+#smartStudio button.active{background:var(--tone,#e1f0eb);border-color:var(--a,#30856f);color:var(--a,#267361)}
+#smartStudio button.primary{background:var(--a,#30856f);color:var(--btn,#fff);border-color:var(--a,#30856f)}
+#smartStudio button:focus-visible,#smartStudio input:focus-visible,#smartStudio select:focus-visible,#smartStudio summary:focus-visible{outline:2px solid var(--a,#31856e);outline-offset:2px}
+#smartStudio input,#smartStudio textarea,#smartStudio select{background:var(--field,#f7f9f8);color:var(--ink,#1b2927);border:1px solid var(--line,#dce3e0);width:100%;font-size:15px;min-width:0}
+#smartStudio input[type=range]{height:28px;accent-color:var(--a,#30856f);margin:0;cursor:pointer}
+#smartStudio input[type=color]{height:38px;width:42px;flex:none;border-radius:9px}
+#smartStudio input[type=checkbox]{width:18px;height:18px;accent-color:var(--a,#30856f)}
+#smartStudio textarea{min-height:58px;resize:vertical;line-height:1.5}
+#smartStudio #stHead{grid-area:1/1/2/4;display:flex;align-items:center;background:var(--paper,#fff);border-bottom:1px solid var(--line,#dce3e0);padding:0 16px;gap:7px}
+#smartStudio #stHead .flat{background:transparent;border:0;min-height:36px}
+#smartStudio #stHead strong{font-size:17px;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#smartStudio #stHead .brand{width:32px;height:32px}
+#smartStudio .stSpacer{flex:1}
+#smartStudio #stTools{grid-area:2/1/3/2;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:10px 5px;background:var(--paper,#fff);border-right:1px solid var(--line,#dce3e0);overflow:auto;scrollbar-width:none}
+#smartStudio #stTools button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:61px;gap:5px;font-size:11px;border:1px solid transparent;background:transparent;padding:7px 2px;color:var(--muted,#62736f)}
+#smartStudio #stTools button.active{background:var(--tone,#e1f0eb);color:var(--a,#267361)}
+#smartStudio #stTools svg{width:22px;height:22px}
+#smartStudio #stSide{grid-area:2/2/3/3;display:flex;flex-direction:column;background:var(--paper,#fff);border-right:1px solid var(--line,#dce3e0);min-height:0;min-width:0;overflow:hidden}
+#smartStudio #stGrip{display:none}
+#smartStudio #stPanel{flex:1;overflow:auto;overscroll-behavior:contain;padding:16px;min-height:0;min-width:0;scrollbar-width:thin;overflow-anchor:none;contain:layout style}
+#smartStudio #stWork{grid-area:2/3/3/4;display:grid;min-width:0;min-height:0;grid-template-rows:50px minmax(0,1fr) 38px;background:var(--wash,#f1f4f3)}
+#smartStudio .stTopBar{display:flex;align-items:center;gap:8px;padding:5px 14px}
+#smartStudio #stRatio{padding:7px 12px;border-radius:9px;background:var(--paper);border:1px solid var(--line);font-size:13px;font-weight:650}
+#smartStudio #stStage{min-width:0;min-height:0;display:grid;place-items:center;overflow:hidden;padding:10px}
+#smartStudio #stCanvas{margin:0;display:block;touch-action:none;cursor:pointer;box-shadow:0 5px 18px #0003;max-width:100%;max-height:100%}
+#smartStudio #stDims{display:grid;place-items:center;color:var(--muted);font-size:12px}
+#smartStudio .stSectionTitle{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;gap:5px}
+#smartStudio .stSectionTitle h2{margin:0;font-weight:720;font-size:19px;letter-spacing:-.4px}
+#smartStudio .stSectionTitle span{font-size:12px;color:var(--muted)}
+#smartStudio .stSelected{display:flex;align-items:center;justify-content:space-between;padding:7px 0;gap:8px}
+#smartStudio .stSelected .stSectionTitle,#smartStudio .stSelected .stSwitch{margin:0}
+#smartStudio .stSelected .stSectionTitle h2{font-size:16px}
+#smartStudio .stRoleGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#smartStudio .stRoleGrid button{min-height:37px;padding:6px 2px;font-size:12px}
+#smartStudio .stContext{display:flex;gap:4px;padding:4px;background:var(--wash,#f1f4f3);border-radius:12px;overflow-x:auto;scrollbar-width:none;margin:6px 0 12px}
+#smartStudio .stContext button{flex:1 0 auto;min-height:36px;padding:7px 10px;border:1px solid transparent;background:transparent;font-size:13px}
+#smartStudio .stContext button.active{background:var(--paper,#fff);border-color:var(--line);box-shadow:0 1px 4px #0001}
+#smartStudio .stCard{border:1px solid var(--line);border-radius:13px;padding:10px;margin:10px 0}
+#smartStudio .stCard h3{font-size:15px;margin:0 0 10px;font-weight:700}
+#smartStudio .stRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+#smartStudio .stRow>button{flex:1;min-width:0;padding:8px 6px}
+#smartStudio .wide{width:100%;margin:4px 0}
+#smartStudio .stGrid,#smartStudio .stDesignGrid,#smartStudio .stTemplateGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0}
+#smartStudio .stTemplateGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#smartStudio .stDesign,#smartStudio .stShape{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:5px 4px;min-height:60px;font-size:12px}
+#smartStudio .stDesign canvas,#smartStudio .stShape canvas{width:100%;height:auto;box-shadow:none;margin:0;touch-action:auto;border-radius:6px;cursor:pointer}
+#smartStudio .stTemplateSample{display:grid;grid-template-columns:repeat(3,1fr);width:100%;min-height:77px;background:#263b49;border-radius:7px;padding:14px 8px 8px;gap:3px}
+#smartStudio .stTemplateSample i{background:#8ca6ad;border-radius:4px}
+#smartStudio .stTemplateSample.template0{grid-template-columns:repeat(2,1fr)}
+#smartStudio .stTemplateSample.template2{grid-template-columns:repeat(5,1fr)}
+#smartStudio .stThemeSwatch,#smartStudio .stOverlaySample{height:42px;width:100%;border-radius:7px;background-color:#81999c!important}
+#smartStudio .stField{display:block;margin:8px 0;min-width:0}
+#smartStudio .stLabel{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;font-weight:650;margin-bottom:5px}
+#smartStudio .stLabel output{font-size:12px;color:var(--a);float:none}
+#smartStudio .stNumeric{display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:7px;align-items:end;margin:7px 0}
+#smartStudio .stNumeric .stField{margin:0}
+#smartStudio .stNumeric input[type=number]{padding:7px 4px;text-align:center;font-variant-numeric:tabular-nums}
+#smartStudio .stSwitch{display:flex;align-items:center;gap:9px;justify-content:space-between;position:relative;margin:9px 0;min-height:34px;font-size:14px;font-weight:600;cursor:pointer}
+#smartStudio .stSwitch>input{position:absolute;opacity:0;width:42px;height:28px;right:0;z-index:1;cursor:pointer}
+#smartStudio .stTrack{width:40px;height:23px;border-radius:20px;background:#929d9a;flex:none;position:relative;transition:background .12s}
+#smartStudio .stTrack:after{content:'';width:17px;height:17px;position:absolute;top:3px;left:3px;border-radius:50%;background:#fff;transition:transform .12s}
+#smartStudio .stSwitch input:checked+.stTrack{background:var(--a,#30856f)}
+#smartStudio .stSwitch input:checked+.stTrack:after{transform:translateX(17px)}
+#smartStudio .stSwitch input:focus-visible+.stTrack{outline:2px solid var(--a);outline-offset:3px}
+#smartStudio .stCheck{display:flex;align-items:center;gap:8px;font-size:14px;margin:8px 0}
+#smartStudio details{border:1px solid var(--line);border-radius:12px;margin:8px 0;min-width:0}
+#smartStudio details summary{cursor:pointer;font-size:14px;font-weight:650;min-height:44px;padding:12px}
+#smartStudio details[open]>summary{color:var(--a)}
+#smartStudio .stGroup{padding:0 11px 9px;min-width:0}
+#smartStudio .stScope{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650}
+#smartStudio .stScope>span{color:var(--muted);flex:none}
+#smartStudio .stScope .stModes{flex:1;margin:4px 0}
+#smartStudio .stScope .stModes button{font-size:12px;min-height:35px}
+#smartStudio .stThumbs{display:flex;gap:5px;overflow-x:auto;margin:6px 0;padding:2px 0}
+#smartStudio .stThumbs button{width:54px;height:54px;padding:3px;display:flex;flex-direction:column;gap:2px;flex:none;font-size:11px}
+#smartStudio .stThumbs img{width:46px;height:32px;object-fit:cover}
+#smartStudio .stThumbs .empty{font-size:19px}
+#smartStudio .stNote{margin:6px 0;color:var(--muted);font-size:13px;line-height:1.5}
+#smartStudio .stFontRow{display:flex;gap:5px;align-items:center}
+#smartStudio .stFontPick{flex:1;min-width:0;justify-content:flex-start}
+#smartStudio .stFontPick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
+#smartStudio .step{display:flex;align-items:center;gap:3px;flex:none}
+#smartStudio .step button{min-height:35px;min-width:28px;padding:5px}
+#smartStudio #stFontNumber{width:51px;text-align:center;padding:6px 3px}
+#smartStudio .stColors{display:flex;gap:5px;margin:7px 0}
+#smartStudio .stColorChip{background:var(--swatch)!important;border:1px solid var(--line)!important;padding:0;min-width:0;min-height:0;aspect-ratio:1;border-radius:7px}
+#smartStudio .stColors button{flex:1;border-radius:50%}
+#smartStudio .stColorChip.chosen{outline:2px solid var(--a);outline-offset:2px}
+#smartStudio .stColorRow{display:flex;justify-content:space-between;align-items:center;gap:7px;margin:7px 0;font-size:14px}
+#smartStudio .stInk{display:flex;align-items:center;gap:5px;font-size:12px;padding:6px 8px;min-height:36px}
+#smartStudio .stInk span{display:block;width:24px;height:24px;border:1px solid #8886;border-radius:6px}
+#smartStudio .stInkHead{display:flex;align-items:center;gap:6px}
+#smartStudio .stInkHead #stHex{flex:1;min-width:0}
+#smartStudio .stInkGrid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+#smartStudio .stRampGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#smartStudio .stRampGrid button{height:46px;aspect-ratio:auto}
+#smartStudio .stFonts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+#smartStudio .stFonts button{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow:hidden;min-height:68px;padding:7px}
+#smartStudio .stFonts button[hidden]{display:none}
+#smartStudio .stFonts small,#smartStudio .stFonts .specimen{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#smartStudio .stFonts .specimen{font-size:19px}
+#smartStudio .stValueRows,#smartStudio .stChannelRows{display:grid;gap:6px}
+#smartStudio .stValueRow{display:flex;gap:7px;align-items:center}
+#smartStudio .stValueRow button{width:40px;height:39px;flex:none;padding:4px}
+#smartStudio .stValueRow img{width:100%;height:30px}
+#smartStudio .stChannelRow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:7px;padding:6px;border:1px solid var(--line);border-radius:10px}
+#smartStudio .stChannelRow small{color:var(--muted);font-size:11px}
+#smartStudio .stChannelSwatch{background:var(--swatch)!important;width:40px;height:40px;min-height:40px;padding:0}
+#smartStudio .stChannelRow .stSwitch{font-size:0;margin:0}
+#smartStudio .stAddChannel{display:flex;align-items:center;gap:6px;margin:9px 0}
+#smartStudio .stExpanded #stSide{display:none}
+#smartStudio.stExpanded{grid-template-columns:78px 0 minmax(0,1fr)}
+#smartStudio.stExpanded #stSide{display:none}
+#stProof{display:block;max-width:100%;max-height:28dvh;box-shadow:none;margin:auto;border-radius:8px}
+#stExportSize{text-align:center;font-size:14px}
+.stGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stGallery button{display:flex;flex-direction:column;min-height:90px;padding:9px;gap:7px;white-space:normal}
+.stGallery svg{width:80px;height:62px}
+@media(max-width:780px){
+ #smartStudio,#smartStudio.stExpanded{grid-template-columns:minmax(0,1fr);grid-template-rows:54px minmax(0,1fr) clamp(48px,var(--stSheet,45dvh),65dvh) 60px}
+ #smartStudio #stHead{grid-area:1/1/2/2;padding:4px 6px;gap:3px}#smartStudio #stHead strong{font-size:14px}#smartStudio #stHead .brand{width:25px;height:25px}#smartStudio #stHead button{padding:6px;min-height:34px;font-size:12px}
+ #smartStudio #stWork{grid-area:2/1/3/2;grid-template-rows:34px minmax(0,1fr) 0}#smartStudio #stDims{display:none}#smartStudio .stTopBar{padding:3px 8px}
+ #smartStudio #stStage{padding:3px 8px}#smartStudio .stTopBar button{min-height:28px;padding:4px 8px}
+ #smartStudio #stSide{grid-area:3/1/4/2;border:0;border-top:1px solid var(--line);border-radius:15px 15px 0 0}
+ #smartStudio #stPanel{padding:5px 12px 12px}
+ #smartStudio #stGrip{display:flex;border:0;min-height:22px;height:22px;width:100%;touch-action:none;padding:0}
+ #smartStudio #stGrip:after{content:'';background:var(--muted);opacity:.55;border-radius:4px;width:38px;height:4px}
+ #smartStudio #stTools{grid-area:4/1/5/2;flex-direction:row;padding:3px 4px 4px;gap:2px;border:0;border-top:1px solid var(--line)}
+ #smartStudio #stTools button{flex:1 1 0;min-width:0;min-height:48px;font-size:12px;padding:4px 2px}
+ #smartStudio #stTools svg{width:20px;height:20px}
+ #smartStudio .stSectionTitle h2{font-size:17px}#smartStudio .stRoleGrid button{min-height:35px;font-size:12px}
+ #smartStudio .stContext button{font-size:13px;padding:6px 8px}
+ #smartStudio input,#smartStudio select,#smartStudio textarea{font-size:16px}
+ #smartStudio.stExpanded{grid-template-rows:54px minmax(0,1fr) 0 60px}
+ #smartStudio .stNumeric{grid-template-columns:minmax(0,1fr) 66px}
+}
+@media(max-width:365px){#smartStudio #stHead .brand{display:none}#smartStudio .stRoleGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* All contextual sub-tabs stay visible, including More, on narrow screens. */
+#smartStudio .stContext{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));overflow:visible;gap:3px}
+#smartStudio .stContext button{min-width:0;padding:6px 4px;font-size:12px;min-height:37px}
+#smartStudio .stContext:has(>button:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+#smartStudio .stLineControl{padding:8px 0;border-bottom:1px solid var(--line)}
+body:has(#smartStudio.open) #toast{z-index:85}
+/* Persistent text context: selects and upload remain visible while the design list scrolls. */
+#smartStudio #stTextQuick{flex:none;min-width:0;background:var(--paper);border-bottom:1px solid var(--line);padding:9px 12px 8px;z-index:2}
+#smartStudio #stTextQuick[hidden]{display:none!important}
+#smartStudio .stQuickRow{display:flex;gap:6px;align-items:end;min-width:0}
+#smartStudio .stQuickChoice{display:flex;flex:1 1 0;flex-direction:column;gap:4px;min-width:0}
+#smartStudio .stQuickChoice>span{font-size:11px;color:var(--muted);font-weight:650;white-space:nowrap}
+#smartStudio .stQuickChoice select{width:100%;height:39px;padding:6px 5px;font-size:13px;text-overflow:ellipsis;min-width:0}
+#smartStudio .stQuickUpload{flex:none;display:flex;align-items:center;gap:4px;min-height:39px;padding:6px 9px;font-size:12px;white-space:nowrap}
+#smartStudio .stQuickUpload svg,#smartStudio .stQuickReplace svg{width:16px;height:16px;flex:none}
+#smartStudio .stQuickPhotoRow{display:flex;align-items:stretch;gap:6px;margin-top:6px;min-width:0}
+#smartStudio .stQuickThumbs{position:relative;display:flex;flex:1;min-width:0;gap:5px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;padding:2px 1px}
+#smartStudio .stQuickThumb{width:48px;height:41px;min-height:41px;flex:none;display:grid;place-items:center;padding:0;position:relative;overflow:hidden;border-radius:8px;background:var(--field)}
+#smartStudio .stQuickThumb .stPhotoThumb{width:100%;height:100%;object-fit:cover;border-radius:6px}
+#smartStudio .stQuickThumb>span:not(.empty){position:absolute;right:1px;bottom:1px;background:#16212bd9;color:#fff;font-size:10px;padding:1px 4px;border-radius:4px}
+#smartStudio .stQuickThumb .empty{font-size:19px;color:var(--muted)}
+#smartStudio .stQuickThumb.active{outline:2px solid var(--a);outline-offset:-2px;border-color:var(--a)}
+#smartStudio .stQuickReplace{flex:none;display:flex;align-items:center;gap:4px;font-size:11px;padding:5px 8px;white-space:nowrap;min-height:41px}
+#smartStudio .stQuickStatus{font-size:11px;color:var(--muted);margin-top:5px}
+#smartStudio .stPhotoThumb:not([src]){background:var(--wash)}
+@media(max-width:780px){
+ #smartStudio #stTextQuick{padding:3px 10px 5px}
+ #smartStudio .stQuickChoice select{font-size:14px;min-height:38px}
+ #smartStudio .stQuickUpload{min-height:38px;padding:5px 7px}
+ #smartStudio .stQuickPhotoRow{margin-top:4px}
+ #smartStudio .stQuickThumb{width:43px;height:36px;min-height:36px}
+ #smartStudio .stQuickReplace{min-height:36px;font-size:11px;padding:4px 6px}
+ #smartStudio .stQuickThumbs{scrollbar-width:none}
+}
+/* Reordering is a distinct preview mode, so it never accidentally changes crop or text position. */
+#smartStudio #stReorder{gap:5px}
+#smartStudio #stReorder.active{background:var(--tone);color:var(--a);border-color:var(--a)}
+#smartStudio.stReordering #stCanvas{cursor:grab}
+#smartStudio.stReordering #stCanvas:active{cursor:grabbing}
+#smartStudio #stStage{position:relative}
+#smartStudio #stFloating{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;max-width:95%;overflow:auto;padding:5px 7px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 6px 20px #0003;z-index:3}
+#smartStudio #stFloating[hidden]{display:none}
+#smartStudio #stFloating strong{font-size:12px;white-space:nowrap}
+#smartStudio #stFloating button{font-size:11px;padding:6px;min-height:28px}
+#smartStudio #stThemeIcon svg{width:17px;height:17px}
+#smartStudio .stTextOpacity{margin:7px 0 11px;padding:4px 9px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+#smartStudio .stTextOpacity .stNumeric{margin:3px 0}
+#smartStudio .stThemeSwatch{display:grid;place-items:center}
+#smartStudio .stThemeValue{font-size:20px;font-weight:800;line-height:1.25;background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 1px 1px #0008)}
+
+/* Smart Templates: explicit paint modes and persistent role-specific fonts. */
+#smartStudio .stPickerHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+#smartStudio .stPickerHeader b{min-width:0;overflow-wrap:anywhere;font-size:15px}
+#smartStudio .stPickerHeader button{flex:none;min-width:86px}
+#smartStudio .stPaintHint{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted);margin:0 0 8px;line-height:1.35}
+#smartStudio .stPaintHint b{color:var(--a);font-weight:700}
+#smartStudio .stQuickFont{margin-top:5px;display:flex;align-items:center;width:100%;min-width:0;gap:7px;min-height:34px;padding:5px 9px;font-size:12px;text-align:left;background:var(--field)}
+#smartStudio .stQuickFont svg{flex:none;width:15px;height:15px}
+#smartStudio .stQuickFont>span{color:var(--muted);white-space:nowrap}
+#smartStudio .stQuickFont>b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+#smartStudio .stFontContext{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 9px;font-size:15px}
+#smartStudio .stFontContext small{color:var(--muted);font-size:12px}
+#smartStudio .stCompass{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;max-width:236px;margin:8px auto;align-items:center;text-align:center}
+#smartStudio .stCompass button{font:600 21px system-ui;min-height:44px}
+#smartStudio .stThumbs .stAdd{position:sticky;left:0;z-index:1;justify-content:center;background:var(--accent,#8fd5c3);color:#172326;font-size:21px;line-height:1.1}
+#smartStudio .stThumbs .stAdd small{font-size:10px}
+#smartStudio #stRatio{cursor:pointer;width:auto;max-width:116px;min-width:70px;padding-right:25px}
+#smartStudio .stEmbossSettings{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0 14px;background:var(--field)}
+#smartStudio .stEmbossSettings h3{font-size:15px;margin:0 0 8px}
+
+/* Shape icons are flat, crisp and consistently sized. */
+#smartStudio .stShape{gap:4px;padding:7px 6px 9px;background:var(--field);border:1px solid var(--line);box-shadow:none;min-height:0}
+#smartStudio .stShape canvas{display:block;width:100%;height:auto;aspect-ratio:96/58;background:transparent;border-radius:0;box-shadow:none;filter:none}
+#smartStudio .stShape span{font-size:12px;line-height:1.25}
+#smartStudio .stShape.active{border-color:var(--a);background:var(--tone);color:var(--a);box-shadow:none}
+
+/* Thumbnail footer: photo number and a discreet, separate remove action. */
+#smartStudio .stManageThumbs{align-items:stretch;gap:7px;padding:3px 1px 5px;scrollbar-width:thin}
+#smartStudio .stManageThumbs .stAdd{width:64px;height:80px;min-height:80px}
+#smartStudio .stThumbCard{position:relative;flex:none;width:78px;height:80px}
+#smartStudio .stManageThumbs .stThumbPick{width:78px;height:80px;min-height:80px;padding:5px 5px 3px;display:flex;align-items:flex-start;justify-content:flex-start;gap:1px;text-align:left;border-radius:10px}
+#smartStudio .stManageThumbs .stThumbPick img{width:66px;height:43px;object-fit:cover;border-radius:5px}
+#smartStudio .stManageThumbs .stThumbPick .empty{width:66px;height:43px;display:grid;place-items:center;background:var(--wash);border-radius:5px}
+#smartStudio .stManageThumbs .stThumbPick>span:last-child{font-weight:700;font-size:12px;height:29px;display:grid;place-items:center;margin:0;width:25px;line-height:1}
+#smartStudio .stManageThumbs .stThumbRemove{position:absolute;bottom:1px;right:1px;z-index:1;width:37px;height:31px;min-height:31px;padding:0;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--muted);touch-action:manipulation}
+#smartStudio .stManageThumbs .stThumbRemove svg{width:16px;height:16px;stroke-width:1.65}
+#smartStudio .stManageThumbs .stThumbRemove:hover,#smartStudio .stManageThumbs .stThumbRemove:focus-visible{background:var(--wash);color:var(--ink)}
+#smartStudio .stManageThumbs .stThumbRemove:active{background:#af404429;color:#d55757}
+#smartStudio .stManageThumbs .stThumbRemove:disabled{opacity:.3;pointer-events:none}
+
+/* Quick, background-only colors. Independent from the editor appearance and value themes. */
+#smartStudio .stBgHeading{font-size:14px;line-height:1.3;margin:12px 0 6px}
+#smartStudio .stBgGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 15px}
+#smartStudio .stBgPreset{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:5px 4px 7px;border:1px solid var(--line);border-radius:9px;background:var(--field);font-size:11px;line-height:1.25;box-shadow:none}
+#smartStudio .stBgPreset.active{border-color:var(--a);color:var(--a);background:var(--tone)}
+#smartStudio .stBgSample{display:grid;place-items:center;width:100%;height:42px;border-radius:5px;border:1px solid #8884;font-size:19px;font-weight:750;line-height:1}
+#smartStudio .stManageThumbs .stAdd{position:relative;left:auto}
+
+#smartStudio .stBgCategories{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:3px;margin:0 0 7px;border-radius:10px;background:var(--wash)}
+#smartStudio .stBgCategories button{min-height:35px;padding:5px 3px;border-color:transparent;background:transparent;font-size:12px}
+#smartStudio .stBgCategories button.active{background:var(--paper);border-color:var(--line);color:var(--a)}
+
+#smartStudio .stManageThumbs .stAdd small{color:inherit;font-weight:650}
+
+#smartStudio .stVisibilityRow{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line)}
+#smartStudio .stVisibilityRow .stSwitch{flex:1;min-width:0;margin:8px 0}
+#smartStudio .stVisibilityEdit{display:grid;place-items:center;width:37px;height:37px;min-height:37px;padding:0;background:transparent;border:0;color:var(--muted)}
+#smartStudio .stVisibilityEdit svg{width:16px;height:16px}

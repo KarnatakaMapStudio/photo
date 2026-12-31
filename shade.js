@@ -70,6 +70,7 @@ function overlayGradient(c,o){
  for(let j=0;j<=64;j++){
   const u=j/64,t=mirrored?1-Math.abs(2*u-1):u
   let f=Math.pow(Math.max(0,Math.min(1,(t-start)/span)),100/o.power)
+  if(o.studioFade){const softness=Math.max(.01,(o.softness??100)/100);f=Math.min(1,Math.max(0,(f-.5)/softness+.5));f=f*f*(3-2*f)}
   if(['Left','Top','Both','Radial'].includes(k))f=1-f
   if(o.reverse)f=1-f
   if(k==='Gradient'){
@@ -78,7 +79,9 @@ function overlayGradient(c,o){
     const channel=s=>parseInt(s.slice(b,b+2),16)
     return Math.round(channel(stops[i])*(1-pos+i)+channel(stops[i+1])*(pos-i))
    })
-   g.addColorStop(u,'rgb('+rgb.join(',')+')')
+   const alphas=o.count===3?[o.startAlpha,o.midAlpha,o.endAlpha]:[o.startAlpha,o.endAlpha]
+   const alpha=((alphas[i]??100)*(1-pos+i)+(alphas[i+1]??100)*(pos-i))/100
+   g.addColorStop(u,'rgba('+rgb.join(',')+','+alpha+')')
   }else g.addColorStop(u,o.color+Math.round(255*f).toString(16).padStart(2,'0'))
  }
  return g

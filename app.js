@@ -452,7 +452,7 @@ return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');for(const o of a.p.layers)if(o.kind==='Map'){await loadGeo(o.geo);if(!Object.hasOwn(outlines[o.geo],o.unit))throw Error('Unknown map')}mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');await ensureProjectMaps(a.p.layers);mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
 for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
 for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
@@ -463,7 +463,7 @@ async function readDraft(id,dup){if(opening)return;opening=true;try{let a=await 
 
 function rename(){show('Project name',`<input class=wide id=rn value="${esc(p.name)}">`+B('check','Save',`p.name=$('rn').value||'Untitled';dialog.close();ui();save(true)`,'primary wide'))}
 async function backup(){await send(new Blob([JSON.stringify(pack())]),'kps')}
-function restore(){choose('*/*',false,async ([f])=>{let a=JSON.parse(await f.text());if(!a.p||!Array.isArray(a.p.photos)||a.p.photos.length>10||!Array.isArray(a.p.layers))throw Error()
+function restore(){choose('*/*',false,async ([f])=>{let a=JSON.parse(await f.text());if(a&&Number.isInteger(a.kind)&&Array.isArray(a.items)&&!a.p)return ST.importData(a);if(!a.p||!Array.isArray(a.p.photos)||a.p.photos.length>10||!Array.isArray(a.p.layers))throw Error()
 if(a.p.bgPhoto&&(!Object.hasOwn(a.photos||{},a.p.bgPhoto)||!['bgZoom','bgPanX','bgPanY','bgFade','bgSoft','bgMargin'].every(k=>Number.isFinite(a.p[k]))))throw Error()
 if(a.p.shades!==undefined&&(!Array.isArray(a.p.shades)||a.p.shades.some(v=>!v||!shadeKinds.includes(v.type)||!hexOK(v.color)||!hexOK(v.end)||(v.middle!=null&&!hexOK(v.middle))||['rotation','start','finish','power'].some(k=>v[k]!=null&&(!Number.isFinite(v[k])||Math.abs(v[k])>360))||['strength','softness','left','up','sw','sh','blurAmount','angle'].some(k=>!Number.isFinite(v[k])||v[k]<0||v[k]>360))))throw Error()
 if(a.p.creative==='Art'&&(!Number.isInteger(a.p.family)||!collections[a.p.family]||!Number.isInteger(a.p.variant)||a.p.variant<0||a.p.variant>11))throw Error()
@@ -476,7 +476,7 @@ if(typeof v=='string'&&!/^[A-Za-z0-9 #.:-]+$/.test(v)||typeof v=='object')throw 
 if(o.barGap!==undefined&&(!Number.isFinite(o.barGap)||o.barGap<1))throw Error();if(o.height!==undefined&&(!(typeof o.height=='number')||o.height<1||o.height>500))throw Error();if(o.kind&&['Grid','Diagonal'].includes(o.mode)&&!(typeof o.gap=='number'&&o.gap>=100))throw Error()}
 for(let f of [...a.p.photos,...a.p.layers.filter(o=>o.kind=='Overlay')])if(!['0','1','3'].includes(f.id)&&!Object.hasOwn(a.photos,f.id))throw Error()
 if(!Number.isFinite(a.p.edgeStep??38)||(a.p.edgeStep??38)<1)throw Error();if(a.p.ratio=='Custom'&&!(a.p.custom>=.2&&a.p.custom<=5))throw Error()
-a.p.id=uid();await openProject(a);save(true)})}
+if(a.p.bgPhoto&&!Object.hasOwn(a.photos||{},a.p.bgPhoto))throw Error();a.p.id=uid();await openProject(a);save(true)})}
 async function send(blob,ext,title=p.name){let name=title.replace(/[^\p{L}\p{M}\d _-]/gu,'').slice(0,70)+'-'+Date.now()+'.'+ext
 if(window.Phone){if(!Phone.begin(name))return msg('Cannot start download');let ok=false;try{for(let i=0;i<blob.size;i+=196608){let v=await data(blob.slice(i,i+196608));if(!Phone.write(v.split(',')[1]))throw Error()}ok=true}finally{Phone.finish(ok)}}
 else{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -486,12 +486,13 @@ function dimensions(){render($('proof'),440);$('qualityBox').hidden=$('fmt').val
 async function downloadImage(btn){btn.disabled=true;btn.textContent='Rendering…';let c=document.createElement('canvas')
 try{await document.fonts.ready;let ext=$('fmt').value.toLowerCase(),mime='image/'+(ext=='jpg'?'jpeg':ext);render(c,+$('res').value);let blob=await new Promise(ok=>c.toBlob(ok,mime,+$('quality').value/100));if(!blob||blob.type!=mime)throw Error();await send(blob,ext)}
 catch(e){alert('Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
-async function start(){
+let studioDbReady;
+function start(){
 fonts.push(...extraFonts);theme(mode);dialog.onclose=()=>dialog.classList.remove('large')
 p=fresh()
-for(let k of fonts)document.fonts.add(new FontFace(k,'url("'+k.replaceAll(' ','')+(k==='Baloo Tamma 2'?'.woff':'.ttf')+'")',{weight:'100 900'}))
-fontReady=null;try{styleList=JSON.parse(localStorage.styles||'[]');recent=JSON.parse(localStorage.colors||'[]')
-db=await new Promise((ok,no)=>{let r=indexedDB.open('photoStudio',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects');r.onsuccess=()=>ok(r.result);r.onerror=no})
-}catch(e){console.error(e);msg('Draft storage unavailable. Use project backups.')}home()}
+for(let k of fonts)document.fonts.add(new FontFace(k,'url("'+k.replaceAll(' ','')+'.ttf")',{weight:'100 900'}))
+fontReady=null;try{styleList=JSON.parse(localStorage.styles||'[]');recent=JSON.parse(localStorage.colors||'[]')}catch(e){console.warn('Local preferences could not be loaded',e)}
+studioDbReady=new Promise((ok,no)=>{let r=indexedDB.open('photoStudio',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects');r.onsuccess=()=>ok(r.result);r.onerror=no}).then(d=>{db=d}).catch(e=>{console.error(e);msg('Draft storage unavailable. Use project backups.')});
+home()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()})
-start()
+document.addEventListener('DOMContentLoaded',start,{once:true})

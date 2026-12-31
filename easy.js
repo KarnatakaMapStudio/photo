@@ -86,12 +86,13 @@ function keepBars(){
 function layoutTile(n,title,info){
  return '<button class="post" onclick="quick('+n+')"><span class="sample grid'+n+'">'+('<u></u>'.repeat(n))+'</span><span>'+title+'<small>'+info+'</small></span>'+I('chevron-right')+'</button>'
 }
+function homeCards(all){return library.slice(0,all?undefined:4).map(card).join('')||'<div class=blank>'+I('folder-open')+'<span>Your projects will appear here</span>'+B('upload','Import project','restore()','flat accent')+'</div>'}
 function startPage(all){
  $('head').innerHTML=brand+'<i></i>'+B('upload','<span class=mobilehide>Import project</span>','restore()','flat','Import project')+themeBtn()
  $('rail').innerHTML=''
  let actions=[['image-plus','Edit photo','photo'],['layout-dashboard','Collage','collage'],['type','Text poster','poster'],['folder','My projects','projects']]
- let start='<h1>What will you create?</h1><div class=starts>'+actions.map(([ic,t,k])=>B(ic,t,k=='projects'?'home(true)':"begin('"+k+"')")).join('')+'</div><div class="row qhead"><h2>Quick post</h2><small>4:5</small></div><div class=posts>'+layoutTile(1,'Single photo','1 photo')+layoutTile(2,'Stacked','2 photos')+layoutTile(3,'Spotlight','3 photos')+'</div>'
- $('home').innerHTML=(all?'':start)+'<div class="row qhead">'+(all?B('arrow-left','','home()','flat','Back'):'')+'<h2>'+(all?'My projects':'Recent projects')+'</h2><i></i>'+(all?B('plus','New','createMenu()','primary'):library.length?B('chevron-right','See all','home(true)','flat accent'):'')+'</div>'+(all?'<input class=wide placeholder="Search projects" oninput="searchDrafts(this.value)">':'')+'<div id=cards>'+(library.slice(0,all?undefined:4).map(card).join('')||'<div class=blank>'+I('folder-open')+'<span>Your projects will appear here</span>'+B('upload','Import project','restore()','flat accent')+'</div>')+'</div>'
+ let start='<h1>What will you create?</h1><div class=starts>'+actions.map(([ic,t,k])=>B(ic,t,k=='projects'?'home(true)':"begin('"+k+"')")).join('')+'</div>'+B('layout-dashboard','Smart Templates','ST.gallery()','stHome')+'<div class="row qhead"><h2>Quick post</h2><small>4:5</small></div><div class=posts>'+layoutTile(1,'Single photo','1 photo')+layoutTile(2,'Stacked','2 photos')+layoutTile(3,'Spotlight','3 photos')+'</div>'
+ $('home').innerHTML=(all?'':start)+'<div class="row qhead" id=homeRecentHead>'+(all?B('arrow-left','','home()','flat','Back'):'')+'<h2>'+(all?'My projects':'Recent projects')+'</h2><i></i>'+(all?B('plus','New','createMenu()','primary'):library.length?'<span id=homeSeeAll>'+B('chevron-right','See all','home(true)','flat accent')+'</span>':'')+'</div>'+(all?'<input id=homeSearch class=wide placeholder="Search projects" oninput="searchDrafts(this.value)">':'')+'<div id=cards>'+(library.length?homeCards(all):'<div class=blank><span>Loading your projects…</span></div>')+'</div>'
  $('home').scrollTop=0
 }
 const handle=document.getElementById('grip')

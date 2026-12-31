@@ -165,9 +165,10 @@ function look(v){
  if(v=='Golden border')o.stroke=5
  if(metallic[v])Object.assign(o,{shadow:3,blur:3,shade:'#422508'})
  })
+ if(['Embossed','Debossed'].includes(v)&&$('looks')){$('looks').open=true;$('embossSettings')?.scrollIntoView({block:'nearest'})}
 }
 function prep(o){
- for(let [k,v] of Object.entries({ink:100,depth:3,angle:90,radial:false,stops:2,mid:'#ff5d91',q1:'#59ceef',q3:'#915dff',strokeAlpha:100,shadeAlpha:100,shine:50,barEdge:'None',barLine:'#ffffff',barLine2:'#ffce25',barWidth:3,barGap:24,bgAngle:90,bgRadial:false}))o[k]??=v
+ for(let [k,v] of Object.entries({...bevelDefaults,ink:100,depth:3,angle:90,radial:false,stops:2,mid:'#ff5d91',q1:'#59ceef',q3:'#915dff',strokeAlpha:100,shadeAlpha:100,shine:50,barEdge:'None',barLine:'#ffffff',barLine2:'#ffce25',barWidth:3,barGap:24,bgAngle:90,bgRadial:false}))o[k]??=v
 }
 function fillGradient(c,colors,w,h,angle,radial,cx=0,cy=0,shine=50){
  let a=angle*Math.PI/180,x=Math.cos(a),y=Math.sin(a),d=Math.max(1,(Math.abs(w*x)+Math.abs(h*y))/2)
@@ -180,19 +181,34 @@ function inkPaint(c,o,f,W,H,y,A,E){
  let cols=gradientKeys(clampAt(+o.stops||2,2,10)).map(k=>o[k]||o.end)
  return fillGradient(c,cols,W,H,o.angle,o.radial,0,0,o.gradCenter??50)
 }
+const bevelDefaults={bevelFinish:'Classic',bevelLight:'#fffbe0',bevelDark:'#28202f',bevelAngle:225,bevelLightAlpha:100,bevelDarkAlpha:100,bevelBlur:0,bevelWidth:0}
 function relief(c,o,t,x,y){
  if(!['Embossed','Debossed'].includes(o.effect))return
- c.save();let d=o.depth*(o.effect=='Embossed'?1:-1)
- for(let j of [-1,1]){c.fillStyle=j>0?'#28202f':'#fffbe0';c.fillText(t,x+d*j,y+d*j)}
- c.restore()
+ const a={...bevelDefaults,...o},theta=a.bevelAngle*Math.PI/180,dist=(o.depth??3)*Math.SQRT2*(o.effect==='Embossed'?1:-1)
+ const soft=a.bevelFinish==='Soft',hard=a.bevelFinish==='Hard',metal=a.bevelFinish==='Metallic'
+ for(const j of [1,-1]){
+  c.save();c.shadowColor='transparent'
+  c.globalAlpha*=(j>0?a.bevelLightAlpha:a.bevelDarkAlpha)/100
+  let dx=j*dist*Math.cos(theta),dy=j*dist*Math.sin(theta)
+  c.fillStyle=metal?fillGradient(c,j>0?['#f5faff','#aab7d0','#ffffff']:['#1d2332','#7f8b99','#232830'],Math.max(1,c.measureText(t).width),o.size||36,90,false,x,y):j>0?a.bevelLight:a.bevelDark
+  const blur=(a.bevelBlur+(soft?2:0))*Math.hypot(c.getTransform().a,c.getTransform().b)
+  if(blur)c.filter='blur('+blur+'px)'
+  if(a.bevelWidth||hard){c.strokeStyle=c.fillStyle;c.lineWidth=a.bevelWidth+(hard?1:0);c.lineJoin='round';c.strokeText(t,x+dx,y+dy)}
+  c.fillText(t,x+dx,y+dy);c.restore()
+ }
+}
+function bevelPanel(o){
+ return select('bevelFinish','Finish',['Classic','Soft','Hard','Metallic'])+range('depth','Depth',1,14)+range('bevelWidth','Thickness',0,6)+range('bevelBlur','Softness',0,16)+
+ '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">'+[225,270,315,180,null,0,135,90,45].map((a,i)=>a===null?'<b style="align-self:center;text-align:center">360°</b>':B('','↖↑↗←•→↙↓↘'[i],"set('bevelAngle',"+a+",true)",o.bevelAngle===a?'on':'')).join('')+'</div>'+
+ range('bevelAngle','Light direction',0,360)+colorRow('bevelLight','Highlight')+range('bevelLightAlpha','Highlight opacity',0,100)+colorRow('bevelDark','Shadow')+range('bevelDarkAlpha','Shadow opacity',0,100)+B('rotate-ccw','Reset emboss',"change(()=>Object.assign(O(),bevelDefaults,{depth:3,effect:'Plain'}))",'wide')
 }
 function paintTab(t){let o=O()
  change(()=>{o.grad=t=='Gradient';o.effect='Plain';if(o.grad&&o.color===o.end)o.end='#ffb000'})
 }
 function paintControls(o,bar){
- return row(B('','Solid',"paintTab('Solid')",!o.grad&&!metallic[o.effect]?'on':'')+B('','Gradient',"paintTab('Gradient')",o.grad?'on':'')+B('','Effects',"let el=$('looks');el.open=!el.open;if(el.open)el.scrollIntoView({block:'nearest'})"))+
+ return row(B('','Solid',"paintTab('Solid')",!o.grad&&!metallic[o.effect]?'on':'')+B('','Gradient',"paintTab('Gradient')",o.grad?'on':'')+B('','Designs',"let el=$('looks');el.open=!el.open;if(el.open)el.scrollIntoView({block:'nearest'})"))+
  (o.grad?gradients(o):'')+
- `<details id=looks><summary>Text effects · ${esc(o.effect)}</summary><div class=looks>${looks.filter(v=>!bar||!['Arc','Circle'].includes(v)).map(v=>B('',`<b style="background-image:linear-gradient(${(metallic[v]||['#bfbaff','#fdedff']).join(',')})">Aa</b>${v}`,`look('${v}')`,o.effect==v?'on':'')).join('')}</div>${metallic[o.effect]?range('shine','Reflection position',5,95):''}${['Embossed','Debossed','3D','Long shadow'].includes(o.effect)?range('depth','Depth',1,14):''}</details>`+range('ink','Text opacity (%)',0,100)
+ `<details id=looks><summary>Text designs · ${esc(o.effect)}</summary>${['Embossed','Debossed'].includes(o.effect)?'<section id="embossSettings"><h4>'+esc(o.effect==='Debossed'?'Deboss settings':'Emboss settings')+'</h4>'+bevelPanel(o)+'</section>':''}<div class=looks>${looks.filter(v=>!bar||!['Arc','Circle'].includes(v)).map(v=>B('',`<b style="background-image:linear-gradient(${(metallic[v]||['#bfbaff','#fdedff']).join(',')})">Aa</b>${v}`,`look('${v}')`,o.effect==v?'on':'')).join('')}</div>${metallic[o.effect]?range('shine','Reflection position',5,95):''}${['3D','Long shadow'].includes(o.effect)?range('depth','Depth',1,14):''}</details>`+range('ink','Text opacity (%)',0,100)
 }
 const barProps=['bg','bgMid','bgEnd','bgGrad','bgAngle','bgRadial','barOpacity']
 function syncBars(o){if(tab=='Bars'&&p.linkColors)for(let k of barProps){const other=p[barKey=='top'?'bottom':'top'];if(o[k]!==undefined)other[k]=o[k];else delete other[k]}}

@@ -1,0 +1,9 @@
+.kpsPalettes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kpsPalettes button{justify-content:start;min-height:50px}
+.kpsThemeDot{width:24px;height:24px;border:1px solid var(--line);border-radius:50%;flex:none}
+.kpsSettingLine{display:flex;align-items:center;justify-content:space-between;min-height:44px;border-bottom:1px solid var(--line);gap:12px}
+.kpsSettingLine input{width:19px;height:19px;accent-color:var(--a);flex:none}
+#homeSeeAll{flex:none}#homeSeeAll button{width:auto}
+
+.mapChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.mapChoices button{min-height:44px}

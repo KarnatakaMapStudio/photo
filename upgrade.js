@@ -169,23 +169,6 @@ function softPhoto(c,i,x,y,w,d,s,round,path,tiled=false){
  return true
 }
 
-const palettes={
- Jade:['#196d63','#82c6b8','#f2f5f4','#101415'],
- Ocean:['#245d98','#9acbff','#f1f5fa','#101822'],
- Iris:['#6549a1','#c8b6ff','#f6f4fa','#181620'],
- Sand:['#89502e','#ecc29b','#faf6ef','#201b18']
-}
-function appPalette(key){
- if(!Object.hasOwn(palettes,key))key='Jade'
- localStorage.kpsPalette=key
- const root=document.documentElement,dark=root.classList.contains('dark'),a=palettes[key][+dark],bg=palettes[key][2+Number(dark)]
- for(let [k,v] of Object.entries({a,wash:bg,ink:dark?'#f0f1f4':'#262833',btn:dark?'#12161a':'#ffffff',paper:dark?'color-mix(in srgb,'+bg+' 91%, white)':'#fff',muted:dark?'#b2b5bf':'#565965',line:'color-mix(in srgb,'+bg+' 82%, '+a+')',tone:'color-mix(in srgb,'+bg+' 84%, '+a+')',field:'color-mix(in srgb,'+bg+' 92%, '+a+')'}))root.style.setProperty('--'+k,v)
-}
-function preferences(){
- show('Settings',H('Appearance')+row(['Light','Dark','Auto'].map(v=>B('',v,"theme('"+v+"');preferences()",mode===v?'on':'')).join(''))+
- H('App theme')+'<div class=mapChoices>'+Object.entries(palettes).map(([k,v])=>B('','<span class=themeDot style="background:'+v[+document.documentElement.classList.contains('dark')]+'"></span>'+k,"appPalette('"+k+"');preferences()",localStorage.kpsPalette===k?'on':'')).join('')+'</div>'+
- H('Editing')+[['float','Floating text toolbar'],['guides','Alignment guides'],['snap','Snap to centre'],['handles','Adjustment handles'],['reuse','Remember last text style']].map(([k,label])=>'<label class=settingLine>'+label+'<input type=checkbox '+(pref(k)?'checked':'')+' onchange="setPref(\''+k+'\',this.checked)"></label>').join('')+B('check','Done','dialog.close()','primary wide'))
-}
 function pref(k){return (localStorage['kps_'+k]??(k==='float'?'0':'1'))==='1'}
 function setPref(k,on){localStorage['kps_'+k]=on?'1':'0';if(!landing)render()}
 let clean=false,toolbarPoint=null,floatOwner=null
