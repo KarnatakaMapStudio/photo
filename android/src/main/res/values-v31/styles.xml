@@ -1,0 +1,1 @@
+<resources><style name="AppTheme" parent="@style/AppBase"><item name="android:windowSplashScreenBackground">@color/surface</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/icon</item></style></resources>
