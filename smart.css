@@ -248,3 +248,11 @@ body:has(#smartStudio.open) #toast{z-index:85}
 #smartStudio .stVisibilityRow .stSwitch{flex:1;min-width:0;margin:8px 0}
 #smartStudio .stVisibilityEdit{display:grid;place-items:center;width:37px;height:37px;min-height:37px;padding:0;background:transparent;border:0;color:var(--muted)}
 #smartStudio .stVisibilityEdit svg{width:16px;height:16px}
+
+/* Keep the native calendar but display its selected date in the poster's format. */
+#smartStudio .stDateControl{position:relative;display:block}
+#smartStudio .stDateControl input[type=date]{color:transparent;cursor:pointer;min-height:42px}
+#smartStudio .stDateControl input[type=date]::-webkit-datetime-edit{opacity:0}
+#smartStudio .stDateControl input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:1}
+#smartStudio .stDateDisplay{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--ink);font-size:15px}
+:root.dark #smartStudio .stDateControl input[type=date]{color-scheme:dark}

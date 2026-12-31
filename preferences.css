@@ -7,3 +7,34 @@
 
 .mapChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
 .mapChoices button{min-height:44px}
+
+/* Optional Liquid Glass appearance: UI surfaces only; no canvas filters. */
+:root.kpsGlass{
+ --glass-wash:radial-gradient(ellipse at 4% 5%,#c4dff4 0%,transparent 45%),radial-gradient(ellipse at 100% 90%,#c8e4de 0%,transparent 46%),linear-gradient(145deg,#e9f1f8,#d2e2ef);
+ --glass-surface:linear-gradient(150deg,rgba(255,255,255,.86),rgba(247,251,255,.56));
+ --glass-rim:rgba(255,255,255,.90);--glass-shadow:rgba(44,81,113,.12);
+}
+:root.kpsGlass.dark{
+ --glass-wash:radial-gradient(ellipse at 3% 4%,#29485d 0%,transparent 48%),radial-gradient(ellipse at 100% 95%,#25493f 0%,transparent 45%),linear-gradient(145deg,#122331,#172f40);
+ --glass-surface:linear-gradient(150deg,rgba(45,68,87,.96),rgba(29,49,64,.80));
+ --glass-rim:rgba(201,231,250,.22);--glass-shadow:rgba(0,0,0,.22);
+}
+:root.kpsGlass body,:root.kpsGlass #smartStudio{background:var(--glass-wash)}
+:root.kpsGlass body>main,:root.kpsGlass #smartStudio #stWork{background:transparent}
+:root.kpsGlass #head,:root.kpsGlass #side,:root.kpsGlass #rail,:root.kpsGlass #modal,
+:root.kpsGlass #smartStudio #stHead,:root.kpsGlass #smartStudio #stSide,:root.kpsGlass #smartStudio #stTools{
+ background:var(--glass-surface);border-color:var(--glass-rim);box-shadow:inset 0 1px 0 var(--glass-rim),0 3px 12px var(--glass-shadow)
+}
+:root.kpsGlass #home .starts button,:root.kpsGlass #home .post,:root.kpsGlass #home .stHome,:root.kpsGlass #home .record{
+ background:var(--glass-surface);border-color:var(--glass-rim);box-shadow:inset 0 1px 0 var(--glass-rim),0 4px 16px var(--glass-shadow)
+}
+:root.kpsGlass #rail button.on,:root.kpsGlass #smartStudio #stTools button.active{
+ background:var(--tone);box-shadow:inset 0 1px 0 var(--glass-rim),0 2px 7px var(--glass-shadow);border-color:var(--glass-rim)
+}
+:root.kpsGlass #smartStudio #stRatio,:root.kpsGlass #smartStudio .stTopBar button,
+:root.kpsGlass #head .primary,:root.kpsGlass #smartStudio #stHead .primary{
+ box-shadow:inset 0 1px 0 var(--glass-rim),0 2px 7px var(--glass-shadow)
+}
+@supports (backdrop-filter:blur(8px)){
+ :root.kpsGlass #modal{backdrop-filter:blur(12px) saturate(120%)}
+}

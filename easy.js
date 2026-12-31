@@ -71,7 +71,7 @@ function quick(n){
  choose('image/*',n>1,async list=>{
  if(list.length!==n)return msg('Choose '+n+' photos for this layout')
  let a=fresh(),photos={}
- Object.assign(a,{name:'Quick post · '+new Date().toLocaleDateString('en-IN'),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
+ Object.assign(a,{name:'Quick post · '+formatDisplayDate(new Date()),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
  for(let file of list){let id=uid();photos[id]=await data(file);a.photos.push(photo(id))}
  for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ',...JSON.parse(localStorage['quick'+k]||'{}')})
  await openProject({p:a,photos});barKey='top';go('Bars');update();$('words').select()

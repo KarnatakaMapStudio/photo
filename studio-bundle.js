@@ -82,17 +82,21 @@ const kpsPalettes={
  Jade:['#196d63','#82c6b8','#f2f5f4','#101415','#466a86','#95b3c8','#926339','#d0aa80'],
  Ocean:['#245d98','#9acbff','#f1f5fa','#101822','#346ead','#9acbff','#926339','#e7bd8c'],
  Iris:['#6549a1','#c8b6ff','#f6f4fa','#181620','#6553a2','#c8b6ff','#926339','#e7bd8c'],
- Sand:['#89502e','#ecc29b','#faf6ef','#201b18','#6c726a','#bac7b8','#89502e','#ecc29b']
+ Sand:['#89502e','#ecc29b','#faf6ef','#201b18','#6c726a','#bac7b8','#89502e','#ecc29b'],
+ 'Liquid Glass':['#245c88','#a8d8f9','#e2edf7','#132332','#497c9a','#bad9f1','#856d55','#cab9a1']
 };
 function applyAppPalette(key){
  if(!Object.hasOwn(kpsPalettes,key))key='Jade';
  localStorage.kpsPalette=key;
  const root=document.documentElement,dark=root.classList.contains('dark'),p=kpsPalettes[key],a=p[+dark],wash=p[2+Number(dark)];
+ root.classList.toggle('kpsGlass',key==='Liquid Glass');
  // Jade retains the exact current UI colors; other palettes match the previous site's choices.
  const jade=key==='Jade';
  const vars={a,wash,paper:dark?(jade?'#1b2021':'color-mix(in srgb,'+wash+' 91%, white)'):'#fff',ink:dark?'#e2e8e6':'#24312f',muted:dark?'#a2b1ae':'#596d68',btn:dark?(jade?'#102924':wash):'#fff',line:jade?(dark?'#303a3a':'#dce5e2'):'color-mix(in srgb,'+wash+' 82%, '+a+')',tone:jade?(dark?'#203b38':'#def0eb'):'color-mix(in srgb,'+wash+' 84%, '+a+')',field:jade?(dark?'#222a2b':'#f7faf9'):'color-mix(in srgb,'+wash+' 92%, '+a+')',blue:p[4+Number(dark)],sand:p[6+Number(dark)]};
+ if(key==='Liquid Glass')Object.assign(vars,dark?{paper:'#1e3041',ink:'#f0f6fc',muted:'#bdcdda',btn:'#102333',line:'#506979',tone:'#28475e',field:'#253c50'}:{paper:'#f5faff',ink:'#1d344a',muted:'#4c6578',btn:'#ffffff',line:'#b6cad9',tone:'#d5e8f6',field:'#edf5fc'});
  for(const [k,v] of Object.entries(vars))root.style.setProperty('--'+k,v);
 }
+function formatDisplayDate(value){const d=value instanceof Date?value:new Date(value);if(!Number.isFinite(d.getTime()))return '';return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getFullYear()).padStart(4,'0')}
 function smartPref(k){const fallback={float:false,guides:true,snap:true,handles:true,reuse:false};return (localStorage['kps_smart_'+k]??(localStorage['kps_'+k]??(fallback[k]?'1':'0')))==='1'}
 function setSmartPref(key,on){localStorage['kps_smart_'+key]=on?'1':'0';window.__smartTemplateEditor?.refreshPreferences?.()}
 function setAppPalette(key){applyAppPalette(key);preferences()}
@@ -115,7 +119,7 @@ function theme(v){mode=v;localStorage.kpsMode=v;document.documentElement.classLi
 themeMedia.onchange=()=>theme(mode)
 function themes(){preferences()}
 function themeBtn(){return '<button class=flat title="Settings" aria-label="Appearance settings" id=themeIcon onclick="themes()">'+I(mode=='Auto'?'sun-moon':(mode==='Light'?'sun':'moon'))+'</button>'}
-function card(a){let id=esc(a.p.id),fn=a.smart?'ST.resume':'readDraft';return '<div class="row record">'+B(a.smart?'layout-dashboard':'layers','<span>'+esc(a.p.name)+'<small>'+new Date(a.date).toLocaleDateString('en-IN')+' · '+esc(a.p.ratio)+(a.smart?' · Smart Template':'')+'</small></span>',fn+"('"+id+"')",'flat')+B('ellipsis','',"actions('"+id+"')",'flat','Project options')+'</div>'}
+function card(a){let id=esc(a.p.id),fn=a.smart?'ST.resume':'readDraft';return '<div class="row record">'+B(a.smart?'layout-dashboard':'layers','<span>'+esc(a.p.name)+'<small>'+formatDisplayDate(a.date)+' · '+esc(a.p.ratio)+(a.smart?' · Smart Template':'')+'</small></span>',fn+"('"+id+"')",'flat')+B('ellipsis','',"actions('"+id+"')",'flat','Project options')+'</div>'}
 function actions(id){let a=library.find(d=>d.p.id==id);if(!a)return;let opts=a.smart?[['pencil','Resume editing','ST.resume'],['square-pen','Rename','renameDraft'],['copy','Duplicate','ST.duplicate'],['download','Back up','ST.draftBackup'],['trash-2','Delete','ST.remove']]:[['pencil','Resume editing','readDraft'],['square-pen','Rename','renameDraft'],['copy','Duplicate','duplicateDraft'],['download','Back up','copyOut'],['trash-2','Delete','erase']];show(esc(a.p.name),opts.map(([ic,t,fn],i)=>B(ic,t,fn+'("'+id+'")',i?'wide':'primary wide')).join(''))}
 async function duplicateDraft(id){let a=await transaction('get',id);a.p.id=uid();a.p.name+=' copy';a.date=Date.now();await transaction('put',a,a.p.id);home(true)}
 async function erase(id){if(!confirm('Delete this project from this device?'))return;await transaction('delete',id);if(p.id===id){dirty=false;localStorage.removeItem('lastProject')}home(true)}
@@ -1138,7 +1142,7 @@ function quick(n){
  choose('image/*',n>1,async list=>{
  if(list.length!==n)return msg('Choose '+n+' photos for this layout')
  let a=fresh(),photos={}
- Object.assign(a,{name:'Quick post · '+new Date().toLocaleDateString('en-IN'),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
+ Object.assign(a,{name:'Quick post · '+formatDisplayDate(new Date()),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
  for(let file of list){let id=uid();photos[id]=await data(file);a.photos.push(photo(id))}
  for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ',...JSON.parse(localStorage['quick'+k]||'{}')})
  await openProject({p:a,photos});barKey='top';go('Bars');update();$('words').select()
@@ -2642,8 +2646,8 @@ function stLoadEditor(){
  if(window.__smartTemplateEditor)return Promise.resolve(window.__smartTemplateEditor);
  if(stLoadPromise)return stLoadPromise;
  stLoadPromise=new Promise((resolve,reject)=>{
-   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=27';
-   let js=document.createElement('script');js.src='smart.js?v=27';
+   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=28';
+   let js=document.createElement('script');js.src='smart.js?v=28';
    let cssReady=new Promise(ok=>{css.onload=ok;css.onerror=ok});js.onload=()=>window.__smartTemplateEditor?cssReady.then(()=>resolve(window.__smartTemplateEditor)):reject(new Error('Smart Templates did not initialize'));
    js.onerror=()=>reject(new Error('Smart Templates failed to load'));
    document.head.append(css,js);
