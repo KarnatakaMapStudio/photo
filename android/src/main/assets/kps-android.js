@@ -16,6 +16,56 @@
   }
   let themeFrame=0;function scheduleTheme(){cancelAnimationFrame(themeFrame);themeFrame=requestAnimationFrame(syncTheme)}
   syncTheme();new MutationObserver(scheduleTheme).observe(root,{attributes:true,attributeFilter:['class','style']});
+  // Present every ordinary select in the app's current theme without replacing its data or handlers.
+  let activeSelect=null;
+  function showSelect(select){
+    if(activeSelect||!select.isConnected||select.matches(':disabled')||select.multiple||select.size>1)return;
+    const sheet=document.createElement('dialog');
+    sheet.id='kpsSelectSheet';sheet.setAttribute('aria-labelledby','kpsSelectTitle');
+    const head=document.createElement('header');head.className='kps-select-head';
+    const title=document.createElement('h2');title.id='kpsSelectTitle';
+    title.textContent=select.getAttribute('aria-label')||select.getAttribute('title')||select.closest('label')?.querySelector('span')?.textContent?.trim()||'Choose an option';
+    const done=document.createElement('button');done.type='button';done.textContent='Cancel';
+    head.append(title,done);
+    const options=document.createElement('div');options.className='kps-select-options';
+    let finished=false;
+    function dismiss(index){
+      if(finished)return;finished=true;activeSelect=null;
+      sheet.close();sheet.remove();
+      if(index!=null&&select.isConnected&&!select.matches(':disabled')&&select.selectedIndex!==index){
+        select.selectedIndex=index;
+        // Existing editor bindings own the change and all resulting rendering and saving.
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
+    done.onclick=()=>dismiss();
+    let lastGroup=null;
+    for(const opt of select.options){
+      if(opt.hidden||opt.parentElement?.hidden)continue;
+      const group=opt.parentElement?.tagName==='OPTGROUP'?opt.parentElement:null;
+      if(group&&group!==lastGroup){const g=document.createElement('div');g.className='kps-select-group';g.textContent=group.label;options.append(g)}
+      lastGroup=group;
+      const button=document.createElement('button');button.type='button';
+      button.className='kps-select-option';button.disabled=opt.disabled||!!group?.disabled;
+      const label=document.createElement('span');label.textContent=opt.label;
+      const mark=document.createElement('span');mark.className='kps-select-radio';mark.setAttribute('aria-hidden','true');
+      button.setAttribute('aria-pressed',String(opt.selected));button.append(label,mark);
+      button.onclick=()=>dismiss(opt.index);
+      options.append(button);
+    }
+    sheet.append(head,options);document.body.append(sheet);activeSelect=sheet;
+    sheet.addEventListener('cancel',e=>{e.preventDefault();dismiss()});
+    sheet.addEventListener('close',()=>dismiss());
+    sheet.addEventListener('click',e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)dismiss()});
+    sheet.showModal();
+    options.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+  }
+  function selectTarget(e){const s=e.target.closest?.('select');return s&&!s.matches(':disabled')&&!s.multiple&&s.size<=1?s:null}
+  // Cancel WebView's native dropdown before it can display. Event delegation covers newly rendered panels.
+  document.addEventListener('pointerdown',e=>{if(selectTarget(e)&&e.isPrimary)e.preventDefault()},true);
+  document.addEventListener('mousedown',e=>{if(selectTarget(e))e.preventDefault()},true);
+  document.addEventListener('click',e=>{const s=selectTarget(e);if(s){e.preventDefault();e.stopImmediatePropagation();showSelect(s)}},true);
+  document.addEventListener('keydown',e=>{const s=selectTarget(e);if(s&&['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();showSelect(s)}},true);
   // A three-choice dialog preserves a saved draft and never discards it without consent.
   window.KPSNavChoice=function(title,message,options){
     return new Promise(resolve=>{
@@ -33,6 +83,7 @@
   };
   let navigating=false;
   window.KPSAndroidBack=async function(){
+    if(activeSelect?.open){activeSelect.close();return true}
     const nav=document.getElementById('kpsNavigationDialog');
     if(nav?.open){nav.querySelector('[data-choice="stay"]')?.click();return true}
     if(navigating)return true;
