@@ -7,7 +7,16 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.*;
-import android.widget.Toast;
+import android.widget.*;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import org.json.JSONObject;
 import java.io.*;
 import java.util.Locale;
 
@@ -16,9 +25,78 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private ValueCallback<Uri[]> picker;
     private final Exporter exporter=new Exporter();
+    private FrameLayout shell;
+    private OnBackInvokedCallback backCallback;
+    private volatile int[] appearance={0xff1b2021,0xffe2e8e6,0xff82c6b8,0xff102924,0xff303a3a,0xff101415};
+    private volatile boolean glass=false, darkTheme=true;
+
+    private int dp(float n){ return Math.round(n*getResources().getDisplayMetrics().density); }
+    private GradientDrawable surface(int fill,int edge,float corner){
+        GradientDrawable drawable=new GradientDrawable();
+        drawable.setColor(fill); drawable.setCornerRadius(dp(corner));
+        if(edge!=0)drawable.setStroke(dp(1),edge);
+        return drawable;
+    }
+    private void dialogColors(){
+        if(shell==null)return;
+        shell.setBackgroundColor(appearance[5]);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){
+                int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(darkTheme?0:flags,flags);
+            }
+        }
+    }
+    private void themedDialog(String heading,String content,String positive,String negative,String preset,java.util.function.Consumer<String> accept,Runnable decline){
+        final int[] c=appearance;
+        Dialog popup=new Dialog(this);
+        popup.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(20),dp(22),dp(16));
+        GradientDrawable background=surface(c[0],c[4],20);
+        if(glass){
+            background.setOrientation(GradientDrawable.Orientation.TL_BR);
+            background.setColors(new int[]{c[0],c[5]});
+        }
+        box.setBackground(background);
+        TextView title=new TextView(this); title.setText(heading);title.setTextSize(19);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setTextColor(c[1]);
+        box.addView(title);
+        ScrollView scroll=new ScrollView(this);TextView body=new TextView(this);body.setText(content);body.setTextSize(16);body.setTextColor(c[1]);body.setLineSpacing(dp(3),1f);scroll.addView(body);
+        LinearLayout.LayoutParams textParams=new LinearLayout.LayoutParams(-1,-2);textParams.topMargin=dp(14);textParams.bottomMargin=dp(16);
+        box.addView(scroll,textParams);
+        EditText input=preset==null?null:new EditText(this);
+        if(input!=null){input.setSingleLine(true);input.setText(preset);input.setTextColor(c[1]);input.setHintTextColor(c[1]);input.setPadding(dp(12),dp(10),dp(12),dp(10));input.setBackground(surface(c[5],c[4],10));box.addView(input,new LinearLayout.LayoutParams(-1,-2));}
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.END);
+        LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.topMargin=dp(10);box.addView(row,rowParams);
+        final boolean[] decided={false};
+        Runnable cancel=()->{ if(!decided[0]){decided[0]=true;decline.run();} };
+        if(negative!=null){
+            Button no=new Button(this);no.setText(negative);no.setAllCaps(false);no.setTextColor(c[1]);no.setBackground(surface(c[0],c[4],12));no.setMinHeight(dp(46));no.setPadding(dp(16),0,dp(16),0);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(46));lp.rightMargin=dp(8);row.addView(no,lp);
+            no.setOnClickListener(v->{cancel.run();popup.dismiss();});
+        }
+        Button yes=new Button(this);yes.setText(positive);yes.setAllCaps(false);yes.setTextColor(c[3]);yes.setBackground(surface(c[2],0,12));yes.setMinHeight(dp(46));yes.setPadding(dp(22),0,dp(22),0);
+        row.addView(yes,new LinearLayout.LayoutParams(-2,dp(46)));
+        yes.setOnClickListener(v->{if(!decided[0]){decided[0]=true;accept.accept(input==null?"":input.getText().toString());}popup.dismiss();});
+        popup.setContentView(box);popup.setCanceledOnTouchOutside(false);popup.setOnCancelListener(d->cancel.run());popup.setOnDismissListener(d->cancel.run());
+        Window win=popup.getWindow();
+        if(win!=null){win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);WindowManager.LayoutParams a=win.getAttributes();a.dimAmount=.48f;win.setAttributes(a);}
+        popup.show();
+        if(win!=null)win.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(32),dp(420)),-2);
+    }
+    private String alertTitle(String s){return s.startsWith("Choose between 2 and 10 photos")?"Select photos":s.startsWith("Export failed")?"Export failed":"Karnataka Photo Studio";}
+    private void handleBack(){
+        if(browser==null||isFinishing())return;
+        browser.evaluateJavascript("(()=>{if(typeof window.KPSAndroidBack==='function'){window.KPSAndroidBack();return true;}return false;})()",result->{
+            if(!"true".equals(result)&&!isFinishing())themedDialog("Exit Photo Studio","Close Karnataka Photo Studio?","Exit","Stay",null,v->finish(),()->{});
+        });
+    }
 
     private void message(String s) {
-        runOnUiThread(new Runnable(){public void run(){Toast.makeText(MainActivity.this,s,Toast.LENGTH_LONG).show();}});
+        runOnUiThread(()->{
+            if(browser!=null&&!isFinishing())browser.evaluateJavascript("(()=>{if(typeof msg==='function'){msg("+JSONObject.quote(s)+");return true;}return false;})()",r->{if(!"true".equals(r)&&!isFinishing())Toast.makeText(MainActivity.this,s,Toast.LENGTH_LONG).show();});
+        });
     }
     private static String mime(String n) {
         switch(n.substring(n.lastIndexOf('.')+1).toLowerCase(Locale.ROOT)) {
@@ -40,16 +118,23 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
         browser=new WebView(this);
-        android.widget.FrameLayout shell=new android.widget.FrameLayout(this);shell.addView(browser);
-        if(android.os.Build.VERSION.SDK_INT>=35){
+        shell=new FrameLayout(this);
+        shell.addView(browser,new FrameLayout.LayoutParams(-1,-1));
+        if(android.os.Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
-            shell.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener(){public android.view.WindowInsets onApplyWindowInsets(android.view.View v,android.view.WindowInsets insets){
-                android.graphics.Insets z=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            shell.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets z=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 v.setPadding(z.left,z.top,z.right,z.bottom);
-                return insets;}
+                return WindowInsets.CONSUMED;
             });
         }
-        setContentView(shell);
+        setContentView(shell); shell.requestApplyInsets();dialogColors();
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            backCallback=()->handleBack();
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);
+        }
         WebSettings config=browser.getSettings();
         config.setAllowFileAccess(false);
         config.setAllowContentAccess(false);
@@ -77,6 +162,15 @@ public final class MainActivity extends Activity {
             }
         });
         browser.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsAlert(WebView w,String url,String text,JsResult result){
+                themedDialog(alertTitle(text),text,"OK",null,null,v->result.confirm(),()->result.confirm());return true;
+            }
+            @Override public boolean onJsConfirm(WebView w,String url,String text,JsResult result){
+                themedDialog("Confirm",text,"Continue","Cancel",null,v->result.confirm(),()->result.cancel());return true;
+            }
+            @Override public boolean onJsPrompt(WebView w,String url,String text,String defaultValue,JsPromptResult result){
+                themedDialog("Karnataka Photo Studio",text,"OK","Cancel",defaultValue==null?"":defaultValue,v->result.confirm(v),()->result.cancel());return true;
+            }
             @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams p){
                 if(picker!=null)picker.onReceiveValue(null);
                 picker=cb;
@@ -96,15 +190,21 @@ public final class MainActivity extends Activity {
             picker=null;
         }
     }
-    @Override public void onBackPressed(){
-        browser.evaluateJavascript("(()=>{let d=document.querySelector('dialog[open]');if(d){d.close();return true}return window.back?back():false})()",new ValueCallback<String>(){public void onReceiveValue(String r){if(!"true".equals(r))finish();}});
-    }
+    @Override public void onBackPressed(){handleBack();}
     @Override protected void onDestroy(){
-        browser.destroy();
-        exporter.cancel();
-        super.onDestroy();
+        if(android.os.Build.VERSION.SDK_INT>=33&&backCallback!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        if(browser!=null){browser.destroy();browser=null;}
+        exporter.cancel();super.onDestroy();
     }
     public final class Exporter {
+        @JavascriptInterface public void setAppearance(String panel,String ink,String accent,String button,String line,String wash,boolean glossy,boolean night){
+            try{
+                int[] parsed={Color.parseColor(panel),Color.parseColor(ink),Color.parseColor(accent),Color.parseColor(button),Color.parseColor(line),Color.parseColor(wash)};
+                appearance=parsed;glass=glossy;darkTheme=night;runOnUiThread(()->dialogColors());
+            }catch(IllegalArgumentException ignored){}
+        }
+        @JavascriptInterface public void exitApp(){runOnUiThread(()->{if(!isFinishing())finish();});}
+
         private Uri uri;
         private OutputStream stream;
         @JavascriptInterface public synchronized boolean begin(String name) {
