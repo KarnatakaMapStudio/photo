@@ -93,9 +93,25 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private TextView currentNotice;
+    private void themedNotice(String s){
+        if(shell==null||isFinishing())return;
+        if(currentNotice!=null)shell.removeView(currentNotice);
+        final int[] c=appearance;
+        TextView notice=new TextView(this);
+        notice.setText(s);notice.setTextColor(c[1]);notice.setTextSize(15);
+        notice.setPadding(dp(16),dp(12),dp(16),dp(12));notice.setGravity(Gravity.CENTER);
+        GradientDrawable bg=surface(c[0],c[4],14);
+        if(glass){bg.setOrientation(GradientDrawable.Orientation.TL_BR);bg.setColors(new int[]{c[0],c[5]});}
+        notice.setBackground(bg);notice.setElevation(dp(6));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(dp(20),0,dp(20),dp(88));notice.setMaxWidth(Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(420)));
+        shell.addView(notice,lp);currentNotice=notice;
+        notice.postDelayed(()->{if(shell!=null)shell.removeView(notice);if(currentNotice==notice)currentNotice=null;},2900);
+    }
     private void message(String s) {
         runOnUiThread(()->{
-            if(browser!=null&&!isFinishing())browser.evaluateJavascript("(()=>{if(typeof msg==='function'){msg("+JSONObject.quote(s)+");return true;}return false;})()",r->{if(!"true".equals(r)&&!isFinishing())Toast.makeText(MainActivity.this,s,Toast.LENGTH_LONG).show();});
+            if(browser!=null&&!isFinishing())browser.evaluateJavascript("(()=>{if(typeof msg==='function'){msg("+JSONObject.quote(s)+");return true;}return false;})()",r->{if(!"true".equals(r)&&!isFinishing())themedNotice(s);});
         });
     }
     private static String mime(String n) {
