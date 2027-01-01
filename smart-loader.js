@@ -4,8 +4,8 @@ function stLoadEditor(){
  if(window.__smartTemplateEditor)return Promise.resolve(window.__smartTemplateEditor);
  if(stLoadPromise)return stLoadPromise;
  stLoadPromise=new Promise((resolve,reject)=>{
-   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=33';
-   let js=document.createElement('script');js.src='smart.js?v=33';
+   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=39';
+   let js=document.createElement('script');js.src='smart.js?v=39';
    let cssReady=new Promise(ok=>{css.onload=ok;css.onerror=ok});js.onload=()=>window.__smartTemplateEditor?cssReady.then(()=>resolve(window.__smartTemplateEditor)):reject(new Error('Smart Templates did not initialize'));
    js.onerror=()=>reject(new Error('Smart Templates failed to load'));
    document.head.append(css,js);

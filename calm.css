@@ -77,7 +77,7 @@ body.landing #home .row.qhead{margin:24px 0 12px;gap:10px}
 #panel details{margin-top:9px}
 #panel h4{margin-top:15px;margin-bottom:7px}
 #panel .modes button{flex:1 1 0!important}
-#panel input[type=range]{touch-action:none;user-select:none;-webkit-user-select:none}
+#panel input[type=range]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #panel input[type=range],#modal input[type=range]{height:28px;display:block;cursor:pointer}
 input[type=checkbox]{accent-color:var(--a);width:17px;height:17px;vertical-align:middle}
 #panel textarea,#panel input,#modal input,#modal select,#panel select{max-width:100%}
@@ -236,3 +236,17 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
 @media(max-width:740px){#panel .cNav{top:32px}}
 @media(max-height:510px) and (orientation:landscape){#panel .cNav{top:-10px}}
 @media(max-width:340px){#panel .cNav button{font-size:12px}}
+
+/* Numeric controls use the existing theme and remain compact on mobile. */
+input[type=range]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#panel .step .kpsFontNumber{width:58px;min-width:0;max-width:58px;padding:6px 2px;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
+#panel .kpsRangeNumber{float:right;width:66px;min-width:0;max-width:66px;min-height:28px;padding:3px 5px;margin:-5px 0 0 8px;text-align:right;color:var(--a);font-size:13px;font-variant-numeric:tabular-nums;appearance:textfield}
+.kpsRangeNumber::-webkit-inner-spin-button,.kpsRangeNumber::-webkit-outer-spin-button,.kpsFontNumber::-webkit-inner-spin-button,.kpsFontNumber::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#panel .fontpick{min-width:0}
+
+/* Native ranges are still accessible and keyboard-operable, but the touch
+   surface prevents native tap-to-jump and lets vertical scrolling pass. */
+.kpsSliderSurface{display:block;width:100%;min-width:0;flex:1 1 0;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.cine-slider .kpsSliderSurface{display:block}
+.kpsSliderSurface>input[type=range]{display:block;width:100%;pointer-events:none !important;margin:0}
+.kpsSliderSurface:active{cursor:grabbing}

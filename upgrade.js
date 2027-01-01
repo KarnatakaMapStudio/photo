@@ -63,7 +63,7 @@ function blendUI(){
   (special?D('Current layout settings',p.creative==='Mix'?specialLayouts():range('feather','Original blend width',10,100)):'')
 }
 function adjustSeam(el,k){
- el.previousElementSibling.firstChild.value=el.value
+ rangePrevious(el).firstChild.value=el.value
  change(()=>{(p.singleFade?F():p)[k]=+el.value},false)
 }
 function resetSeams(){
@@ -325,8 +325,8 @@ function glyph(c,o,f,t,x,y,w,A,E){
  if(o.reflection){c.save();c.globalAlpha*=o.reflection/100;c.translate(0,2*(y+E)+3);c.scale(1,-1);fill();c.restore()}
 }
 function heightFor(c,o){
- if(!o.text||o.hiddenBar)return 0
- if(!o.autoHeight)return o.height
+ if(o.hiddenBar||(!o.text&&!o.blankBar))return 0
+ if(!o.text||!o.autoHeight)return o.height
  const [,d,w]=lettering(c,splitCaption(o),true,true)
  return Math.max(30,Math.ceil(d*Math.min(1,1000/Math.max(w,1)))+(o.barBefore||0)+(o.barAfter||0)+2*(o.barEdge==='None'?0:o.barWidth*3))
 }
@@ -353,7 +353,7 @@ function wordOptions(o,bar){
  const tag=entries.map((m,i)=>B('',esc(m[0]),'choosePiece('+m.index+','+(m.index+m[0].length)+')',o.pieceStart===m.index?'on':'')).join('')
  o.pieceSize??=o.size
  return D('Words & lines',row(['Letters','Words','Lines'].map((k,i)=>B('',k,'change(()=>Object.assign(O(),{byLetter:'+(!i)+',byLine:'+(i===2)+'}))',(o.byLetter?0:o.byLine?2:1)===i?'on':'')).join(''))+
- '<div class=chipline>'+tag+'</div>'+colorRow('highlight','Highlight')+range('pieceSize','Size',12,250)+
+ '<div class=chipline>'+tag+'</div>'+colorRow('highlight','Highlight')+range('pieceSize','Size',1,500)+
  row(B('','Apply to selection','applyPiece()')+B('','Clear styles',"set('runs',[],true)"))+
  (!bar?toggle('moveWords','Move words on canvas','move')+B('','Reset word positions',"set('wordPoints',[],true)",'wide'):''))
 }
@@ -412,13 +412,13 @@ function batchText(action){
  }})
 }
 function textRail(bar){
- const tabs=['Text','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?[]:['Shape','Position']),'Presets']
+ const tabs=['Text','Fill','Stroke','Shadow',bar?'Bars':'BG','Effects',...(bar?['Position']:['Shape','Position']),'Presets']
  return '<div class="chips textRail">'+tabs.map(k=>B('',k,"jumpText('"+k+"')")).join('')+'</div>'
 }
 function jumpText(k){
  let details=Array.from($('panel').querySelectorAll('details'))
  const find=s=>details.find(el=>el.firstChild.textContent.startsWith(s))
- let el=({Text:find('Words & lines'),Fill:$('fillStart'),Stroke:$('outlines'),Shadow:$('shadows'),Bars:find('Bar style'),BG:find('Text background'),Effects:$('looks'),Shape:find('Text lines'),Position:find('Precise'),Presets:find('Presets')})[k]
+ let el=({Text:find('Words & lines'),Fill:$('fillStart'),Stroke:$('outlines'),Shadow:$('shadows'),Bars:find('Bar style'),BG:find('Text background'),Effects:$('looks'),Shape:find('Text lines'),Position:find(tab==='Bars'?'Text position':'Precise'),Presets:find('Presets')})[k]
  if(!el)return
  openSection(el)
  if(el.closest('#format'))$('format').open=true

@@ -262,3 +262,5 @@ body:has(#smartStudio.open) #toast{z-index:85}
 #smartStudio .stThumbs .stAdd small{color:var(--btn);font-weight:700}
 #smartStudio .stThumbs .empty,#smartStudio .stQuickThumb .empty{color:var(--a);font-weight:800;font-size:23px}
 #smartStudio .stManageThumbs .stThumbPick .empty{background:var(--tone);color:var(--a)}
+
+#smartStudio input[type=range]{touch-action:pan-y;user-select:none;-webkit-user-select:none}

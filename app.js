@@ -169,7 +169,7 @@ if(out===C&&!clean&&pref('handles')&&i===sel&&!o.fixedPos&&(!drag||drag.wrap)&&!
 bounds[i]=[x,y,W*o.sx,H*o.sy];c.restore()}
 if(o.mode=='Grid'||o.mode=='Diagonal'){for(let y=0;y<=h+o.gap;y+=o.gap)for(let x=0;x<=1000+o.gap;x+=o.gap)draw(x+o.x*o.gap-(y/o.gap%2)*o.gap/2,y+o.y*o.gap)}
 else draw(o.x*1000,o.y*h)})
-if(out===C&&!clean){if(pref('guides'))guideLines(c);if(pref('handles'))markLines(c)}c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
+if(out===C&&!clean){if(pref('guides'))guideLines(c);if(pref('handles'))markLines(c)}c.restore();drawBar(c,p.top,Y/2,Y);drawBar(c,p.bottom,total-bot/2,bot);drawBarCaption(c,p.top,Y/2,Y);drawBarCaption(c,p.bottom,total-bot/2,bot);if(p.edgeAt=='Canvas')border(c,1000,total)
 if(out===C&&!clean&&tab=='Crop'&&boxes[ix]){let [x,y,w,d,path]=boxes[ix];c.save();c.translate(0,Y);c.clip(path);c.strokeStyle='rgba(255,255,255,.62)';c.lineWidth=1.6;c.beginPath();for(let k of [1/3,2/3]){c.moveTo(x+w*k,y);c.lineTo(x+w*k,y+d);c.moveTo(x,y+d*k);c.lineTo(x+w,y+d*k)}c.stroke();c.restore()}if(out===C&&!(drag?.wrap&&drag.moved)){fit();syncFloat();let d=$('dims');if(d)d.textContent=(p.ratio=='Custom'?Number(p.custom.toFixed(3))+':1':p.ratio)+' · '+out.width+' × '+out.height+' preview'}}
 function fit(){let s=$('stage'),z=zoom*Math.min((s.clientWidth-28)/C.width,(s.clientHeight-18)/C.height);C.style.width=Math.max(1,C.width*z)+'px';C.style.height=Math.max(1,C.height*z)+'px'}
 new ResizeObserver(fit).observe($('stage'))
@@ -194,37 +194,62 @@ function finishRange(){
  settleRange=setTimeout(()=>{if(!landing&&!rangeGesture&&!drag&&!pinch)render()},140)
 }
 document.addEventListener('change',e=>{if(e.target===rangeGesture)finishRange()},true)
-// Capture touch drags so the scrolling tool sheet cannot take the slider.
-let rangeTouch=null
+// Keep the native slider for painting, keyboard and accessibility, but never
+// allow the browser's native touch/track gesture to edit it. The wrapper owns
+// pointer gestures; vertical motion wins permanently until the next touch.
+let rangeTouch=null;
+function rangeParent(el){return el.parentElement.classList.contains('kpsSliderSurface')?el.parentElement.parentElement:el.parentElement}
+function rangePrevious(el){return (el.parentElement.classList.contains('kpsSliderSurface')?el.parentElement:el).previousElementSibling}
+function guardSlider(el){
+ if(el.parentElement?.classList.contains('kpsSliderSurface'))return;
+ const surface=document.createElement('span');surface.className='kpsSliderSurface';
+ el.before(surface);surface.append(el)
+}
+function guardSliders(root){
+ if(root.nodeType!==1)return;
+ if(root.matches('input[type=range]'))guardSlider(root);
+ else root.querySelectorAll('input[type=range]').forEach(guardSlider)
+}
+guardSliders(document.body);
+new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)guardSliders(node)}).observe(document.body,{childList:true,subtree:true});
 function trackRange(e){
- const t=rangeTouch
- if(!t||e.pointerId!==t.id)return
- const {el,left,width}=t,lo=Number(el.min||0),hi=Number(el.max||100)
- const old=el.value
- el.value=lo+(hi-lo)*clampAt((e.clientX-left)/width,0,1)
- if(el.value!==old)el.dispatchEvent(new Event('input',{bubbles:true}))
+ const t=rangeTouch;if(!t||e.pointerId!==t.id||t.cancelled)return;
+ if(!t.el.isConnected){rangeTouch=null;return}
+ const dx=e.clientX-t.x,dy=e.clientY-t.y,ax=Math.abs(dx),ay=Math.abs(dy);
+ if(!t.moved){
+  if(ay>=7&&ay>=ax*.75){t.cancelled=true;return}
+  if(ax<8||ax<ay*1.5)return;
+  t.moved=true;
+  try{t.surface.setPointerCapture(e.pointerId)}catch{}
+  t.el.dispatchEvent(new Event('kps-slider-start',{bubbles:true}))
+ }
+ const {el,width,lo,hi,start}=t,old=el.value;
+ el.value=start+(hi-lo)*dx/width;
+ if(el.value!==old){t.changed=true;el.dispatchEvent(new Event('input',{bubbles:true}))}
+ if(e.cancelable)e.preventDefault()
 }
 function releaseRange(e){
- if(!rangeTouch||rangeTouch.id!==e.pointerId)return
- if(e.type==='pointerup')trackRange(e)
- const {el}=rangeTouch
- rangeTouch=null
- el.dispatchEvent(new Event('change',{bubbles:true}))
+ if(!rangeTouch||rangeTouch.id!==e.pointerId)return;
+ const {el,moved,changed}=rangeTouch;rangeTouch=null;
+ if(changed)el.dispatchEvent(new Event('change',{bubbles:true}));
+ if(moved)el.dispatchEvent(new Event('kps-slider-end',{bubbles:true}))
 }
 document.addEventListener('pointerdown',e=>{
- const el=e.target
- if(rangeTouch)return
- if(rangeGesture&&el!==rangeGesture)finishRange()
- if(el.type!=='range'||!el.closest('#panel')||el.disabled||e.pointerType!=='touch'||e.isPrimary===false)return
- const rect=el.getBoundingClientRect()
- if(rect.width<=16)return
- e.preventDefault()
- el.setPointerCapture(e.pointerId)
- rangeTouch={el,id:e.pointerId,left:rect.left+8,width:rect.width-16}
- trackRange(e)
-},true)
-document.addEventListener('pointermove',trackRange,true)
-for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,releaseRange,true)
+ if(rangeTouch)return;
+ const surface=e.target.closest?.('.kpsSliderSurface'),el=surface?.querySelector('input[type=range]');
+ if(rangeGesture&&el!==rangeGesture)finishRange();
+ if(!el||el.disabled||e.isPrimary===false||e.button!==0)return;
+ const rect=el.getBoundingClientRect(),lo=Number(el.min||0),hi=Number(el.max||100),start=Number(el.value);
+ if(rect.width<=16||hi<=lo)return;
+ const width=rect.width-16,thumb=rect.left+8+width*(start-lo)/(hi-lo);
+ // No action until the finger starts at the handle and moves horizontally.
+ if(Math.abs(e.clientX-thumb)>14||Math.abs(e.clientY-(rect.top+rect.height/2))>15)return;
+ rangeTouch={el,surface,id:e.pointerId,x:e.clientX,y:e.clientY,width,lo,hi,start,moved:false,changed:false,cancelled:false}
+},true);
+document.addEventListener('pointermove',trackRange,{capture:true,passive:false});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,releaseRange,true);
+// Also suppress the implicit click forwarded by a wrapping <label>.
+document.addEventListener('click',e=>{if(e.target.closest?.('.kpsSliderSurface')&&e.detail){e.preventDefault();e.stopPropagation()}},true);
 document.addEventListener('focusout',e=>{if(e.target===rangeGesture)finishRange()},true)
 function change(fn,redraw=true){
  if(rangeEvent&&!redraw){
@@ -237,14 +262,18 @@ function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab=
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
 function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
 function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
- if(k==='size'){let delta=v-O().size;for(let field of ['firstSize','secondSize'])O()[field]=clampAt((O()[field]||O().size)+delta,12,250)}
+ if(k==='size'){let delta=v-O().size;for(let field of ['firstSize','secondSize'])O()[field]=clampAt((O()[field]||O().size)+delta,1,500)}
  if(k==='color')O().firstInk=v
 }if(tab==='Text'&&v&&k==='moveWords')O().lineMove=false
 if(tab==='Text'&&v&&k==='lineMove')O().moveWords=false
 if(tab==='Bars'&&k==='fitLines')O().captionMode='Manual'
 if(tab==='Bars'&&k==='captionMode'&&v==='Two lines')O().firstInk??=O().color
+if(tab==='Bars'&&k==='freeBarText'&&v&&!O().fixedPos)O().adjustBar=true
 O()[k]=v;if(k==='pad'&&tab==='Text')O().padX=O().padY=v;if(k==="bg" &&O()===p)p.bgGrad=false;if(k=='text'){delete O().pieceStart;delete O().wordPoints;const label=document.querySelector('.fontpick .specimen');if(label)label.outerHTML=sampleHTML(O().font,v,O().weight);O().runs=[];O().hiddenBar=false;const el=$('pieceOptions');if(el){const opened=el.firstChild.open;el.innerHTML=wordOptions(O(),tab==='Bars');el.firstChild.open=opened}};if(k=='layout')p.creative='Grid';if(k=='color'&&metallic[O().effect])O().effect='Plain';if(tab=='Bars')syncBars(O());if(k=='mode'){O().r=v=='Diagonal'?-35:0;O().x=v=='Corner'?.8:.5;O().y=v=='Corner'?.92:.5}},r)}
-function range(k,t,a,b,s=1){return H(`<output>${O()[k]}</output>${t}`)+`<input type=range min="${a}" max="${b}" step="${s}" value="${O()[k]}" oninput="this.previousElementSibling.firstChild.value=this.value;set('${k}',+this.value)">`}
+function fontSizeInput(n){return `<input class=kpsFontNumber aria-label="Font size" type=number inputmode=numeric min=1 max=500 value="${Number(n)}" onchange="commitFontSize(this)" onkeydown="if(event.key==='Enter')this.blur()">`}
+function commitFontSize(el){let v=Number(el.value);if(!el.value||!Number.isFinite(v)){el.value=O().size;return}set('size',clampAt(Math.round(v),1,500),true)}
+function commitRangeNumber(el,k){let adjacent=el.parentElement.nextElementSibling,slider=adjacent.matches('input[type=range]')?adjacent:adjacent.querySelector('input[type=range]');if(!el.value||!Number.isFinite(Number(el.value))){el.value=slider.value;return}slider.value=el.value;el.value=slider.value;set(k,+slider.value,true)}
+function range(k,t,a,b,s=1){return H(`<input class=kpsRangeNumber type=number inputmode=decimal aria-label="${esc(t)} precise value" min="${a}" max="${b}" step="${s}" value="${O()[k]}" onchange="commitRangeNumber(this,'${k}')" onkeydown="if(event.key==='Enter')this.blur()">${t}`)+`<input type=range aria-label="${esc(t)}" min="${a}" max="${b}" step="${s}" value="${O()[k]}" oninput="rangePrevious(this).firstChild.value=this.value;set('${k}',+this.value)">`}
 const options=(arr,v)=>arr.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join(''),select=(k,t,arr)=>H(t)+`<select onchange="set('${k}',${typeof arr[0]=='number'?'+':''}this.value,true)">${options(arr,O()[k])}</select>`,color=colorRow,toggle=(k,t,n)=>B(n,t,`set('${k}',!O().${k},true)`,O()[k]?'on':'',k),shapes=['Rectangle','Oval','Diamond','Heart','Hexagon','Star']
 function rememberColor(c){recent=[c,...recent.filter(x=>x!=c)].slice(0,14);try{localStorage.colors=JSON.stringify(recent)}catch{}}
 function swatch(k,colors){return '<div class="row wrap">'+colors.map(x=>`<button class="dot ${O()[k]==x?'on':''}" style="background:${x};flex:none" onclick="set('${k}','${x}',true)"></button>`).join('')+'</div>'}
@@ -273,9 +302,9 @@ return textControls(o,bar)+(bar?'':backgroundUI(o))+'<details id=format><summary
 
 
 row(B('bold','',"set('weight',O().weight>=700?400:700,true)",o.weight>=700?'on':'','Bold')+toggle('italic','','italic')+toggle('under','','underline')+toggle('strike','','strikethrough'))+
-range('size','Font size',12,250)+color('color','Text color')+
+range('size','Font size',1,500)+color('color','Text color')+
 D('Font & spacing',select('weight','Weight',[100,200,300,400,500,600,700,800,900])+select('align','Alignment',['left','center','right','justify'])+range('space','Letters',-3,24)+range('word','Words',0,40)+range('line','Line height',1,2.5,.05)+range('pad','Padding',0,100)+(localStorage.lastFont&&fs.includes(localStorage.lastFont)?B('','Last font',"set('font',localStorage.lastFont,true)"):''))
-+D('Selected words',`<p>Set the style here, then highlight words above and apply. Editing the text clears word styles.</p><select id=rf>${options(fs,o.font)}</select><div class=row><input id=rs type=range min=12 max=200 value="${o.size}"><input type=hidden id=rc value="#ffcf35"><button id=wordSwatch style="background:#ffcf35;color:black" onclick="pickerPanel('wordColor')">Color ＋</button></div>`+row(B('','Apply','rich()')+B('','Clear',"set('runs',[],true)")))
++D('Selected words',`<p>Set the style here, then highlight words above and apply. Editing the text clears word styles.</p><select id=rf>${options(fs,o.font)}</select><div class=row><input id=rs type=range min=1 max=500 value="${o.size}"><input type=hidden id=rc value="#ffcf35"><button id=wordSwatch style="background:#ffcf35;color:black" onclick="pickerPanel('wordColor')">Color ＋</button></div>`+row(B('','Apply','rich()')+B('','Clear',"set('runs',[],true)")))
 +D('Effects & outlines',range('stroke','Outline',0,18)+color('outline','Outline color')+range('outer','Second outline',0,15)+color('edge','Outer color')+range('shadow','Shadow distance',0,40)+range('direction','Direction',0,360)+range('blur','Blur',0,50)+color('shade','Shadow color'))
 
 +D('Presets & favorites',B('layers','Apply to selected layers','clip=styleOf(O());selectTextLayers()','wide')+'<div class="row wrap">'+['Thumbnail','News','Instagram','Meme','Cinema'].map((t,i)=>B('',t,`preset(${i})`)).join('')+'</div>'+row(B('','Copy style','clip=styleOf(O());msg("Style copied")')+B('','Paste style','if(clip)change(()=>Object.assign(O(),clip))'))+B('plus','Save favorite','styleList.push(styleOf(O()));localStorage.styles=JSON.stringify(styleList);ui()','wide')+styleList.map((v,i)=>B('','Favorite '+(i+1),`change(()=>Object.assign(O(),styleList[${i}]))`,'wide')).join(''))+'</details>'
@@ -336,7 +365,7 @@ pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
  fingers.set(e.pointerId,e);C.setPointerCapture(e.pointerId)
  if(fingers.size>1){if(drag?.barBox){drag.pinchSpan=span();drag.start=drag.f.size;drag.first=drag.f.firstSize||drag.start;drag.second=drag.f.secondSize||drag.start;return}if(!pinch&&F()&&tab=='Crop'){clearTimeout(swapTimer);remember();pinch={start:span(),z:F().z};drag=null}return}
 }
-if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){onBar(e,x,y);return}
+if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);const barHit=hitBarText(x,y);if(barHit){onBar(e,x,y,barHit);return}if(y<0||y>h){onBar(e,x,y);return}
 if(lineGrab(e,x,y))return
 if(tab==='Shade'&&cinePhotoOpen)return;
 if(tab==='Shade'){
@@ -397,7 +426,7 @@ if(drag.barBox){
  const t=drag.barBox
  if(drag.pinchSpan||drag.sizing)sizeCaption(f,drag.pinchSpan?span()/drag.pinchSpan:Math.max(.1,1+dx/260+dy/180))
  else{
-  let x1=clampAt(t.x+dx,-t.dx,t.dx),y1=clampAt(t.y+dy,-t.dy,t.dy)
+  let x1=t.x+dx,y1=t.y+dy;if(!t.free){x1=clampAt(x1,-t.dx,t.dx);y1=clampAt(y1,-t.dy,t.dy)}else{x1=clampAt(x1,-500,500);y1=clampAt(y1,-Y-h*2,Y+h*2)}
   f.barX=Math.round((Math.abs(x1)<8?0:x1)-t.ax*t.dx)
   f.barY=Math.round((Math.abs(y1)<3?0:y1)-t.ay*t.dy)
  }
@@ -415,7 +444,7 @@ if(drag.overlay){
 }
 if(drag.frame){f.frameX=Math.max(0,Math.min(1,a+dx/1000));f.frameY=Math.max(0,Math.min(1,b+dy/h));queueDragPreview();return}
 if(drag.rotate){f.r=Math.round(drag.r+180/Math.PI*(Math.atan2(y-drag.cy,x-drag.cx)-Math.atan2(drag.y-drag.cy,drag.x-drag.cx)));f.r=((f.r%360+540)%360)-180;queueDragPreview();return}
-if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(12,Math.min(ov?2000:250,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));queueDragPreview();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>pref('snap')&&Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
+if(drag.resize){let ov=f.kind=='Overlay'||f.kind==='Map';f[ov?'w':'size']=Math.max(ov?12:1,Math.min(ov?2000:500,Math.round(drag.start*(Math.hypot(x-drag.cx,y-drag.cy)/Math.max(10,Math.hypot(drag.x-drag.cx,drag.y-drag.cy))))));queueDragPreview();return}let clamp=v=>Math.max(-1,Math.min(1,v)),snap=v=>pref('snap')&&Math.abs(v-.5)<.015?.5:Math.max(0,clamp(v))
 if(L()){f.x=snap(a+dx/1000);f.y=snap(b+dy/h);if(pref('snap'))for(let k of ['x','y']){let a=p.layers.filter(v=>v!==f&&!v.hidden&&!v.group).map(v=>v[k]);for(let x of a){if(Math.abs(f[k]-x)<.009)f[k]=x;for(let y of a)if(x!==y&&Math.abs(f[k]-(x+y)/2)<.007)f[k]=(x+y)/2}}
 if(f.group)for(let [v,j,k] of group){v.x=j+f.x-a;v.y=k+f.y-b}}
 else{
@@ -434,7 +463,7 @@ else{
 queueDragPreview()}
 C.oncontextmenu=e=>e.preventDefault()
 C.onlostpointercapture=e=>{pendingRemove=null;clearTimeout(swapTimer);release(e);let m=drag?.moved;drag=null;if(m)update();else render()}
-function show(t,s){cancelPicker();dialog.scrollTop=0;dialog.innerHTML=B('x','','dialog.close()','flat close','Close')+'<h2>'+t+'</h2>'+s;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
+function show(t,s){cancelPicker();dialog.scrollTop=0;dialog.innerHTML=B('x','','dialog.close()','flat close','Close')+'<h2>'+t+'</h2>'+s;if(!dialog.open)dialog.showModal();dialog.scrollTop=0;syncWebNav()}
 function back(){if(document.body.classList.contains('full')){document.body.classList.remove('full');return true}if(!landing){home();return true}return false}
 function choose(accept,multiple,cb){let a=document.createElement('input');a.type='file';a.accept=accept;a.multiple=multiple;a.hidden=true;document.body.append(a);a.oncancel=()=>a.remove();a.onchange=()=>{let files=[...a.files];a.remove();if(files.length)cb(files).catch(e=>{console.error(e);msg('Cannot open this file')})};a.click()}
 function data(file){return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
@@ -491,7 +520,7 @@ try{await cineReady(p.cinemaLayers);await ensureExportFonts([p.top,p.bottom,...p
 catch(e){alert(e?.message?.startsWith('Imported font')?e.message+'. Re-import the font before exporting.':e?.message?.startsWith('Overlay PNG')?e.message:'Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
 let studioDbReady;
 function start(){
-fonts.push(...extraFonts);theme(mode);dialog.onclose=()=>dialog.classList.remove('large')
+fonts.push(...extraFonts);theme(mode);dialog.onclose=()=>{dialog.classList.remove('large');scheduleWebNavSync()}
 p=fresh()
 for(let k of fonts)document.fonts.add(new FontFace(k,'url("'+k.replaceAll(' ','')+'.ttf")',{weight:'100 900'}))
 fontReady=null;try{styleList=JSON.parse(localStorage.styles||'[]');recent=JSON.parse(localStorage.colors||'[]')}catch(e){console.warn('Local preferences could not be loaded',e)}

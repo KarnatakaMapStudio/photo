@@ -16,7 +16,7 @@ let homeSequence=0;
 async function home(all=false){clean=false;toolbarPoint=null;dismissFloat();
  dialog.close();if(!landing){await save();if(dirty)return}
  hidePicker();closeFonts();landing=true;document.body.className='landing';
- const ticket=++homeSequence;startPage(all);
+ const ticket=++homeSequence;startPage(all);syncWebNav();
  // Draft I/O is deliberately separate from first paint and both stores load concurrently.
  const results=await Promise.allSettled([Promise.resolve(studioDbReady).then(projectList),typeof ST!=='undefined'?ST.listDrafts():[]]);
  if(ticket!==homeSequence||!landing)return;
@@ -32,7 +32,7 @@ async function home(all=false){clean=false;toolbarPoint=null;dismissFloat();
 function searchDrafts(q){$('cards').innerHTML=library.filter(a=>a.p.name.toLowerCase().includes(q.toLowerCase())).map(card).join('')||'<p>No matching drafts.</p>'}
 function createMenu(){show('New project',B('image','Edit photo',"begin('photo')",'wide')+B('layout-dashboard','Collage · 2–10 photos',"begin('collage')",'wide')+B('type','Text poster',"begin('poster')",'wide')+B('layout-dashboard','Smart Templates','ST.gallery()','wide')+B('upload','Import project','restore()','wide'))}
 function enter(){
- landing=false;document.body.style.removeProperty('--sheet');document.body.className='';section='Layout';cat='All'
+ landing=false;document.body.style.removeProperty('--sheet');document.body.className='';section='Layout';cat='All';syncWebNav()
  $('head').innerHTML=B('arrow-left','','home()','flat','Home')+brand+'<i></i><button class="desk flat" id=title onclick="rename()"></button><small class=desk id=status></small><i></i>'+B('undo-2','','historyGo(undo,redo)','flat','Undo')+B('redo-2','','historyGo(redo,undo)','flat','Redo')+themeBtn()+B('download','Export','exportMenu()','primary')
 }
 async function begin(kind){
@@ -53,7 +53,7 @@ function styles(k){pickSection(k)}
 function textControls(o,bar){prep(o);
  advancedDefaults(o);return (bar?row(B('','Top bar',"barKey='top';ui();render();$('words').select()",barKey=='top'?'on':'')+B('','On photo',"textTab()")+B('','Bottom bar',"barKey='bottom';ui();render();$('words').select()",barKey=='bottom'?'on':'')):'')+
  `<div class="wordBox"><textarea rows=1 id=words placeholder="Type in Kannada or English" oninput="set('text',this.value)">${esc(bar?splitCaption(o).text:o.text)}</textarea><button type="button" aria-label="${bar?'Clear caption':'Remove text'}" title="${bar?'Clear caption':'Remove text'}" onclick="removeWords()">${I('x')}</button></div>`+
- row(B('type',sampleHTML(o.font,o.text,o.weight),'faceList()','fontpick','Choose font')+`<div class=step>${B('minus','',"set('size',Math.max(12,O().size-2),true)",'flat','Smaller')}${o.size}${B('plus','',"set('size',Math.min(250,O().size+2),true)",'flat','Larger')}</div>`)+
+ row(B('type',sampleHTML(o.font,o.text,o.weight),'faceList()','fontpick','Choose font')+`<div class=step>${B('minus','',"set('size',Math.max(1,O().size-2),true)",'flat','Smaller')}${fontSizeInput(o.size)}${B('plus','',"set('size',Math.min(500,O().size+2),true)",'flat','Larger')}</div>`)+
  textRail(bar)+
  (bar?barOptions(o):o.kind==='Text'?lineTools(o):'')+
  formatPanel(o,bar)+

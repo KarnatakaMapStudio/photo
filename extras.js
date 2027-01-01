@@ -61,7 +61,7 @@ function inspectFont(bytes,hint=''){
  let detected=hasKannada?'unicode':knownNudi([hint,family,name].join(' '))?'legacy':hasLatin?'latin':'unknown'
  return {detected,name:(name||hint||family).slice(0,100),variable,readable}
 }
-function fontRecord(k,url){const m=fontMeta[k]||{};return {k,url,meta:{name:m.name,detected:m.detected,mode:m.mode||'auto',variable:!!m.variable}}}
+function fontRecord(k,url){const m=fontMeta[k]||{};return {k,url,meta:{name:m.name,detected:m.detected,mode:m.mode||'auto',variable:!!m.variable,repaired:!!m.repaired}}}
 async function persistFont(k,url){if(!fontDb)throw Error('Device font storage unavailable');return new Promise((ok,no)=>{let tx=fontDb.transaction('fonts','readwrite');tx.objectStore('fonts').put(fontRecord(k,url),k);tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('Storage unavailable'));tx.onerror=()=>no(tx.error||Error('Storage unavailable'))})}
 async function setFontEncoding(k,mode){
  if(!validFamily(k)||!['auto','unicode','legacy'].includes(mode)||!fontMeta[k])return
@@ -73,22 +73,27 @@ async function setFontEncoding(k,mode){
 function fontModes(used){return Object.fromEntries([...new Set(used)].filter(k=>validFamily(k)&&fontMeta[k]?.mode&&fontMeta[k].mode!=='auto').map(k=>[k,fontMeta[k].mode]))}
 function applyFontModes(modes,allowed){if(!modes||typeof modes!=='object')return;for(let k of allowed)if(validFamily(k)&&fontMeta[k]&&['auto','unicode','legacy'].includes(modes[k]))fontMeta[k].mode=modes[k]}
 async function loadFamily(k,url,info=null,bytes=null){
- if(loadedFaces.get(k)?.url===url){if(info?.mode&&['auto','unicode','legacy'].includes(info.mode))fontMeta[k].mode=info.mode;return}
- let b=bytes||fontBytes(url),parsed=inspectFont(b,info?.name||k)
- let m={...parsed,mode:['auto','unicode','legacy'].includes(info?.mode)?info.mode:'auto'}
- // Load the original binary directly. Static fonts do not need a variable-weight range.
- let f
- try{f=new FontFace(k,b,m.variable?{weight:'100 900'}:{});await f.load()}
- catch(first){f=new FontFace(k,'url("'+url+'")',m.variable?{weight:'100 900'}:{});await f.load()}
+ const cached=loadedFaces.get(k);if(cached?.url===url||cached?.effectiveUrl===url){if(info?.mode&&['auto','unicode','legacy'].includes(info.mode))fontMeta[k].mode=info.mode;return cached.effectiveUrl||url}
+ const b=bytes||fontBytes(url),parsed=inspectFont(b,info?.name||k);
+ let m={...parsed,mode:['auto','unicode','legacy'].includes(info?.mode)?info.mode:'auto',repaired:!!info?.repaired},f,effectiveUrl=url;
+ const options=m.variable?{weight:'100 900'}:{};
+ async function direct(binary){const face=new FontFace(k,binary,options);await face.load();return face}
+ try{f=await direct(b)}catch(first){
+  try{f=await direct('url("'+url+'")')}catch(second){
+   // Only use repaired bytes if this browser actually accepts them. No silent substitutions.
+   for(let strip of [false,true])try{const fixed=repairTrueType(b,strip);f=await direct(fixed);effectiveUrl=await data(new Blob([fixed],{type:'font/ttf'}));m.repaired=true;break}catch{}
+   if(!f)throw Error('Font rejected even after compatibility repair; unsupported or damaged font data');
+  }
+ }
  if(loadedFaces.has(k))document.fonts.delete(loadedFaces.get(k).f)
- document.fonts.add(f);loadedFaces.set(k,{url,f});fontMeta[k]=m
+ document.fonts.add(f);loadedFaces.set(k,{url,effectiveUrl,f});fontMeta[k]=m;return effectiveUrl
 }
 async function initFonts(){
  try{fontDb=await new Promise((ok,no)=>{let r=indexedDB.open('KPSFonts',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('fonts'))r.result.createObjectStore('fonts')};r.onsuccess=()=>ok(r.result);r.onerror=no})
  let r=fontDb.transaction('fonts').objectStore('fonts').getAll()
  let entries=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
  let failed=0
- for(let {k,url,meta} of entries)if(validFamily(k)&&typeof url==='string')try{await loadFamily(k,url,meta);savedFonts[k]=url}catch{failed++}
+ for(let {k,url,meta} of entries)if(validFamily(k)&&typeof url==='string')try{const effective=await loadFamily(k,url,meta);savedFonts[k]=effective;if(effective!==url)try{await persistFont(k,effective)}catch{}}catch{failed++}
  if(failed)msg(failed+' saved font'+(failed===1?'':'s')+' could not load; other fonts are available')
  }catch{msg('Device fonts unavailable. Project fonts still work.')}
 }
@@ -129,7 +134,7 @@ function fontDisplayReport(r){
  if(r.localFailed.length)h+='<p>'+r.localFailed.length+' font(s) added for this session/project only. Device storage is full or unavailable.</p>'
  if(r.failed.length)h+='<details open><summary>Failed fonts ('+r.failed.length+')</summary>'+r.failed.map(e=>'<div class="kps-font-result"><b>'+esc(e.name)+'</b><small>'+esc(e.reason)+'</small></div>').join('')+'</details>'
  if(r.duplicates.length)h+='<details><summary>Already installed ('+r.duplicates.length+')</summary>'+r.duplicates.map(e=>'<div class="kps-font-result">'+esc(e.name)+'</div>').join('')+'</details>'
- if(r.added.length)h+='<details><summary>Imported fonts ('+r.added.length+')</summary>'+r.added.map(e=>'<div class="kps-font-result"><b>'+esc(fontName(e.key))+'</b><small>'+esc(fontModeLabel(e.key))+'</small></div>').join('')+'</details>'
+ if(r.added.length)h+='<details><summary>Imported fonts ('+r.added.length+')</summary>'+r.added.map(e=>'<div class="kps-font-result"><b>'+esc(fontName(e.key))+'</b><small>'+esc(fontModeLabel(e.key))+(fontMeta[e.key]?.repaired?' · Compatibility repaired':'')+'</small></div>').join('')+'</details>'
  return h+'</div>'+B('check','Done','dialog.close()','primary wide')
 }
 async function importFontFiles(list){
@@ -141,12 +146,12 @@ async function importFontFiles(list){
  async function one(name,read){
   try{
    const b=read();if(!b.length)throw Error('Empty font file');if(b.length>fontFileMax)throw Error('Font exceeds 32 MB')
-   const url=await data(new Blob([b],{type:'application/octet-stream'}))
+   let url=await data(new Blob([b],{type:'application/octet-stream'}))
    if(known.has(url)){const k=known.get(url);custom[k]=savedFonts[k]||custom[k]||url;r.first||=k;r.duplicates.push({name,key:k});return}
    let base='Imported '+(name.split('/').pop().replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9 -]/g,' ').trim().slice(0,58)||'Font'),k=base,j=2
    while(Object.hasOwn(savedFonts,k)||Object.hasOwn(custom,k))k=base+' '+j++
-   try{await loadFamily(k,url,{name:name.split('/').pop().replace(/\.[^.]+$/,'')},b)}catch{throw Error('Font rejected by the device font engine; damaged or incompatible font data')}
-   savedFonts[k]=custom[k]=url;known.set(url,k);r.added.push({name,key:k});r.first||=k
+   const originalUrl=url;url=await loadFamily(k,url,{name:name.split('/').pop().replace(/\.[^.]+$/,'')},b);if(known.has(url)){let existing=known.get(url);document.fonts.delete(loadedFaces.get(k).f);loadedFaces.delete(k);delete fontMeta[k];custom[existing]=savedFonts[existing]||custom[existing]||url;r.first||=existing;r.duplicates.push({name,key:existing});known.set(originalUrl,existing);return}
+   savedFonts[k]=custom[k]=url;known.set(url,k);known.set(originalUrl,k);r.added.push({name,key:k});r.first||=k
    try{await persistFont(k,url)}catch{r.localFailed.push(name)}
   }catch(e){r.failed.push({name,reason:e?.message||'Cannot read font'})}
   finally{if(++imported%8===0){msg('Importing fonts… '+imported+' checked');await new Promise(ok=>setTimeout(ok,0))}}
@@ -193,7 +198,11 @@ function drawBar(c,o,y,H){
  c.save();c.translate(500,y);c.beginPath();c.rect(-500,-H/2,1000,H);c.clip()
  c.globalAlpha=o.barOpacity/100;c.fillStyle=o.bgGrad?fillGradient(c,hexOK(o.bgMid)?[o.bg,o.bgMid,o.bgEnd]:[o.bg,o.bgEnd],1000,H,o.bgAngle,o.bgRadial):o.bg;c.fillRect(-500,-H/2,1000,H);c.globalAlpha=1
  let margin=o.barEdge=='None'?0:Math.min(H*.23,o.barWidth*3);if(margin){c.save();c.translate(-500,-H/2);frame12(c,1000,H,o.barEdge,o.barLine,o.barLine2,o.barWidth,o.barGap);c.restore()}
- captionDraw(c,o,H,margin);c.restore()
+ c.restore()
+}
+function drawBarCaption(c,o,y,H){
+ if(!H||!o.text)return
+ const margin=o.barEdge==='None'?0:Math.min(H*.23,o.barWidth*3);c.save();c.translate(500,y);if(!o.freeBarText){c.beginPath();c.rect(-500,-H/2,1000,H);c.clip()}captionDraw(c,o,H,margin,y);c.restore()
 }
 const bgNames=['None','Solid','Gradient','Rounded','Pill','Ribbon','Brush','Highlight','Torn paper','Glass','Bubble','News','Slanted','Flag','Neon','Floral','Comic','3D','Underline','Double','Ticket','Hexagon','Wave']
 const borderNames=['None','Solid','Dotted','Dashed','Dash dot','Double','Triple','Gradient','Rainbow','Neon','Shadow','Flower','Leaves','Heart','Star','Zigzag','Wave','Corners','Temple','Filmstrip','Dots duo','Diamond','Scallop']

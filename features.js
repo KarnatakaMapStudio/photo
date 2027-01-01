@@ -121,49 +121,52 @@ function rememberBar(o){
  try{localStorage['quick'+barKey]=JSON.stringify({...JSON.parse(localStorage['quick'+barKey]||'{}'),...Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))})}catch{}
 }
 function barOptions(o){
- o.barX??=0;o.barY??=0;o.autoFit??=true
+ o.barX??=0;o.barY??=0;o.autoFit??=true;o.freeBarText??=false;o.blankBar??=false;o.barScaleX??=100;o.barScaleY??=100
  const mode=lineMode(o)
  let inner=''
  if(mode==='Two lines'){
   o.firstInk??=o.color;o.secondInk??='#ffe233';o.firstSize??=o.size;o.secondSize??=o.size
-  inner=D('Line colours & sizes',colorRow('firstInk','First line')+range('firstSize','First size',12,250)+colorRow('secondInk','Second line')+range('secondSize','Second size',12,250)+range('line','Line spacing',.8,2.5,.05))
+  inner=D('Line colours & sizes',colorRow('firstInk','First line')+range('firstSize','First size',1,500)+colorRow('secondInk','Second line')+range('secondSize','Second size',1,500)+range('line','Line spacing',.8,2.5,.05))
  }
  return row(['Single','Two lines','Manual'].map(v=>B('',v,"set('captionMode','"+v+"',true)",mode===v?'on':'')).join(''))+
  row(B('','Adjust on screen · '+(o.adjustBar?'On':'Off'),"set('adjustBar',!O().adjustBar,true)",o.adjustBar?'on':'')+B('','Auto fit · '+(o.autoFit?'On':'Off'),"set('autoFit',!O().autoFit,true)",o.autoFit?'on':''))+
- fixedUI()+'<small id=actualSize></small>'+inner+D('Position inside bar',range('barX','Horizontal',-500,500)+range('barY','Vertical',-180,180)+B('rotate-ccw','Reset position',"change(()=>Object.assign(O(),{barX:0,barY:0,align:'center',valign:'Center'}))",'wide'))
+ fixedUI()+row(toggle('freeBarText','Free position','move')+toggle('blankBar','Keep empty bar','eye'))+'<small id=actualSize></small>'+inner+D('Text position',range('barX','Horizontal',-1000,1000)+range('barY','Vertical',-Math.max(1000,Math.ceil(h+Y)),Math.max(1000,Math.ceil(h+Y)))+range('barScaleX','Horizontal scale (%)',25,200)+range('barScaleY','Vertical scale (%)',25,200)+B('rotate-ccw','Reset position',"change(()=>Object.assign(O(),{barX:0,barY:0,barScaleX:100,barScaleY:100,align:'center',valign:'Center'}))",'wide'))
 }
-function captionDraw(c,source,H,margin){
+function captionDraw(c,source,H,margin,centerY){
+ if(!source.text)return
  let o=splitCaption(source)
  const before=source.barBefore||0,after=source.barAfter||0
  const shift=(before-after)/2;H=Math.max(1,H-before-after);c.translate(0,shift)
  let [,m,wide]=lettering(c,o,true,true)
- const s=source.autoFit===false?1:Math.max(.001,Math.min(1,(1000-2*margin)/Math.max(1,wide),(H-2*margin)/Math.max(1,m)))
- let dx=Math.max(0,(1000-2*margin-wide*s)/2),dy=Math.max(0,(H-2*margin-m*s)/2)
+ const sx=(source.barScaleX||100)/100,sy=(source.barScaleY||100)/100,free=!!source.freeBarText
+ const s=source.autoFit===false?1:Math.max(.001,Math.min(1,(1000-2*margin)/Math.max(1,wide*sx),free?1:(H-2*margin)/Math.max(1,m*sy)))
+ let ws=wide*s*sx,hs=m*s*sy,dx=Math.max(0,(1000-2*margin-ws)/2),dy=Math.max(0,(H-2*margin-hs)/2)
  let ax=o.align==='left'||o.align==='justify'?-1:o.align==='right'?1:0,ay=o.valign==='Top'?-1:o.valign==='Bottom'?1:0
- let x=clampAt(ax*dx+(o.barX||0),-dx,dx),y=clampAt(ay*dy+(o.barY||0),-dy,dy)
- c.save();c.translate(x-ax*(1000-wide)*s/2,y);c.scale(s,s);lettering(c,o,true);c.restore()
+ let x=ax*dx+(o.barX||0),y=ay*dy+(o.barY||0);if(!free){x=clampAt(x,-dx,dx);y=clampAt(y,-dy,dy)}
+ c.save();c.translate(x-ax*(1000-wide)*s*sx/2,y);c.scale(s*sx,s*sy);lettering(c,o,true);c.restore()
  if(c!==ctx)return
- const key=source===p.top?'top':'bottom',handleX=Math.min(967,500+x+wide*s/2),handleY=Math.min(H/2-16,y+m*s/2)
- barRects[key]={dx,dy,ax,ay,x,y,H:H+before+after,handleX,handleY:handleY+shift}
+ const key=source===p.top?'top':'bottom',handleX=clampAt(500+x+ws/2,24,976),handleY=free?y+hs/2:Math.min(H/2-16,y+hs/2),cy=centerY+shift-Y
+ barRects[key]={dx,dy,ax,ay,x,y,H:H+before+after,free,ws,hs,cx:500+x,cy:cy+y,handleX,handleY:cy+handleY}
  if(tab!=='Bars'||key!==barKey)return
  let label=$('actualSize')
- if(label)label.textContent='Fitted size '+(lineMode(o)==='Two lines'?[o.firstSize||o.size,o.secondSize||o.size]:[o.size]).map(v=>Math.round(v*s)).join(' / ')+(s===1&&(wide>1000||m>H)?' · May clip':'')
- if(!o.adjustBar||clean||!pref("handles"))return
- c.strokeStyle='#5de2c8';c.lineWidth=3;c.strokeRect(x-wide*s/2,y-m*s/2,wide*s,m*s)
- if(Math.abs(x)<5)c.fillStyle='#5de2c8',c.fillRect(-1,-H/2,2,H)
+ if(label)label.textContent='Fitted size '+(lineMode(o)==='Two lines'?[o.firstSize||o.size,o.secondSize||o.size]:[o.size]).map(v=>Math.round(v*s)).join(' / ')+(s===1&&(wide*sx>1000||(!free&&m*sy>H))?' · May clip':'')
+ if(!o.adjustBar||o.locked||o.fixedPos||clean||!pref("handles"))return
+ c.strokeStyle='#5de2c8';c.lineWidth=3;c.strokeRect(x-ws/2,y-hs/2,ws,hs)
+ if(!free&&Math.abs(x)<5)c.fillStyle='#5de2c8',c.fillRect(-1,-H/2,2,H)
  c.beginPath();c.arc(handleX-500,handleY,24,0,7);c.fillStyle='#17645a';c.fill();c.stroke()
  c.fillStyle='white';c.font='bold 28px sans-serif';c.textAlign='center';c.fillText('↘',handleX-500,handleY+9)
 }
-function onBar(e,x,y){
- const key=y<0?'top':'bottom',b=barRects[key],o=p[key]
- if(tab!=='Bars'||barKey!==key){ensureSheet();barKey=key;go('Bars')}
- if(!b||!o.adjustBar){$('words')?.select();return}
- const yy=y-(key==='top'?-b.H/2:h+b.H/2)
- drag={x,y,f:o,barBox:b,sizing:Math.hypot(x-b.handleX,yy-b.handleY)<43,start:o.size,first:o.firstSize||o.size,second:o.secondSize||o.size}
+function hitBarText(x,y){
+ if(tab!=='Bars')return null;for(const key of [barKey,barKey==='top'?'bottom':'top']){const b=barRects[key],o=p[key];if(b&&o.adjustBar&&!o.locked&&!o.fixedPos&&((Math.abs(x-b.cx)<b.ws/2+18&&Math.abs(y-b.cy)<b.hs/2+18)||(key===barKey&&Math.hypot(x-b.handleX,y-b.handleY)<43)))return key}return null
+}
+function onBar(e,x,y,key=y<0?'top':'bottom'){
+ const o=p[key];if(tab!=='Bars'||barKey!==key){ensureSheet();barKey=key;go('Bars')}
+ const b=barRects[key];if(!b||!o.adjustBar||o.locked||o.fixedPos){$('words')?.select();return}
+ drag={x,y,f:o,barBox:b,sizing:Math.hypot(x-b.handleX,y-b.handleY)<43,start:o.size,first:o.firstSize||o.size,second:o.secondSize||o.size}
  C.setPointerCapture(e.pointerId)
 }
 function sizeCaption(f,ratio){
- for(const [key,v] of [['size',drag.start],['firstSize',drag.first],['secondSize',drag.second]])if(f[key]!=null)f[key]=clampAt(Math.round(v*ratio),12,250)
+ for(const [key,v] of [['size',drag.start],['firstSize',drag.first],['secondSize',drag.second]])if(f[key]!=null)f[key]=clampAt(Math.round(v*ratio),1,500)
 }
 function lineTools(o){
  o.curve??=0;o.padX??=o.pad;o.padY??=o.pad

@@ -43,7 +43,7 @@ function overlayRange(key,label,min,max){
 function adjustFade(el,key){
  const o=shadeCurrent(),v=+el.value
  const value=key==='start'?Math.min(v,o.finish-1):Math.max(v,o.start+1)
- el.value=value;el.previousElementSibling.firstChild.value=value;set(key,value)
+ el.value=value;rangePrevious(el).firstChild.value=value;set(key,value)
 }
 function shadePanel(){
  if(!shadeCurrent())shadeIndex=0

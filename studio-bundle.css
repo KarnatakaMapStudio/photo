@@ -211,7 +211,7 @@ body.landing #home .row.qhead{margin:24px 0 12px;gap:10px}
 #panel details{margin-top:9px}
 #panel h4{margin-top:15px;margin-bottom:7px}
 #panel .modes button{flex:1 1 0!important}
-#panel input[type=range]{touch-action:none;user-select:none;-webkit-user-select:none}
+#panel input[type=range]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 #panel input[type=range],#modal input[type=range]{height:28px;display:block;cursor:pointer}
 input[type=checkbox]{accent-color:var(--a);width:17px;height:17px;vertical-align:middle}
 #panel textarea,#panel input,#modal input,#modal select,#panel select{max-width:100%}
@@ -371,6 +371,20 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
 @media(max-height:510px) and (orientation:landscape){#panel .cNav{top:-10px}}
 @media(max-width:340px){#panel .cNav button{font-size:12px}}
 
+/* Numeric controls use the existing theme and remain compact on mobile. */
+input[type=range]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#panel .step .kpsFontNumber{width:58px;min-width:0;max-width:58px;padding:6px 2px;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
+#panel .kpsRangeNumber{float:right;width:66px;min-width:0;max-width:66px;min-height:28px;padding:3px 5px;margin:-5px 0 0 8px;text-align:right;color:var(--a);font-size:13px;font-variant-numeric:tabular-nums;appearance:textfield}
+.kpsRangeNumber::-webkit-inner-spin-button,.kpsRangeNumber::-webkit-outer-spin-button,.kpsFontNumber::-webkit-inner-spin-button,.kpsFontNumber::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#panel .fontpick{min-width:0}
+
+/* Native ranges are still accessible and keyboard-operable, but the touch
+   surface prevents native tap-to-jump and lets vertical scrolling pass. */
+.kpsSliderSurface{display:block;width:100%;min-width:0;flex:1 1 0;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.cine-slider .kpsSliderSurface{display:block}
+.kpsSliderSurface>input[type=range]{display:block;width:100%;pointer-events:none !important;margin:0}
+.kpsSliderSurface:active{cursor:grabbing}
+
 /* preferences.css */
 .kpsPalettes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .kpsPalettes button{justify-content:start;min-height:50px}
@@ -411,4 +425,76 @@ body.full #side:has(#paintSheet),body.landing #side:has(#paintSheet){display:non
 }
 @supports (backdrop-filter:blur(8px)){
  :root.kpsGlass #modal{backdrop-filter:blur(12px) saturate(120%)}
+}
+
+/* Crystal Glass — independent palette, inspired by translucent optical
+   material. Soft gradients and rims simulate reflections with no filters on
+   posters or exports. Blur is limited to a few chrome surfaces. */
+:root.kpsCrystal{
+ --crystal-backdrop:radial-gradient(ellipse at 12% 8%,#c1d6f5 0%,transparent 49%),radial-gradient(ellipse at 87% 43%,#e5d9ec 0%,transparent 46%),radial-gradient(ellipse at 27% 100%,#c8e4e9 0%,transparent 50%),linear-gradient(150deg,#f6f8fb,#e0e7f1);
+ --crystal-panel:linear-gradient(145deg,rgba(255,255,255,.84),rgba(238,244,253,.73) 45%,rgba(255,255,255,.61));
+ --crystal-card:linear-gradient(155deg,rgba(255,255,255,.91),rgba(251,253,255,.55) 62%,rgba(226,236,250,.76));
+ --crystal-control:linear-gradient(150deg,rgba(255,255,255,.91),rgba(223,233,248,.68));
+ --crystal-pressed:linear-gradient(145deg,#e9f2ff,#d3e2fb 70%,#eff4ff);
+ --crystal-rim:rgba(255,255,255,.93);--crystal-edge:rgba(127,148,180,.30);
+ --crystal-reflection:rgba(255,255,255,.85);--crystal-shadow:rgba(60,84,125,.17);
+ --crystal-well:rgba(112,140,185,.09);
+}
+:root.kpsCrystal.dark{
+ --crystal-backdrop:radial-gradient(ellipse at 6% 0%,#324563 0%,transparent 49%),radial-gradient(ellipse at 93% 31%,#3c354e 0%,transparent 44%),radial-gradient(ellipse at 22% 100%,#203d48 0%,transparent 49%),linear-gradient(150deg,#171c2b,#10131c);
+ --crystal-panel:linear-gradient(146deg,rgba(55,65,85,.88),rgba(28,34,49,.76) 48%,rgba(43,49,64,.78));
+ --crystal-card:linear-gradient(155deg,rgba(76,89,113,.58),rgba(33,42,60,.65) 63%,rgba(51,62,79,.71));
+ --crystal-control:linear-gradient(145deg,rgba(78,91,113,.62),rgba(34,43,60,.77));
+ --crystal-pressed:linear-gradient(145deg,rgba(107,144,202,.40),rgba(55,79,118,.90) 70%,rgba(83,108,153,.65));
+ --crystal-rim:rgba(226,239,255,.29);--crystal-edge:rgba(184,203,234,.21);
+ --crystal-reflection:rgba(237,246,255,.21);--crystal-shadow:rgba(0,0,0,.35);
+ --crystal-well:rgba(8,12,21,.21);
+}
+:root.kpsCrystal body,:root.kpsCrystal #smartStudio{background:var(--crystal-backdrop);color:var(--ink)}
+:root.kpsCrystal body>main,:root.kpsCrystal #smartStudio #stWork{background:transparent}
+:root.kpsCrystal #head,:root.kpsCrystal #rail,:root.kpsCrystal #side,:root.kpsCrystal #modal,
+:root.kpsCrystal #smartStudio #stHead,:root.kpsCrystal #smartStudio #stTools,:root.kpsCrystal #smartStudio #stSide{
+ background:var(--crystal-panel);border-color:var(--crystal-edge);
+ box-shadow:inset 0 1px 0 var(--crystal-rim),inset 0 -1px 0 var(--crystal-edge),0 5px 22px var(--crystal-shadow)
+}
+:root.kpsCrystal #modal{border:1px solid var(--crystal-rim);border-radius:24px}
+:root.kpsCrystal #home .starts button,:root.kpsCrystal #home .stHome,:root.kpsCrystal #home .post,:root.kpsCrystal #home .record{
+ background:var(--crystal-card);border:1px solid var(--crystal-rim);border-radius:19px;
+ box-shadow:inset 0 1px 1px var(--crystal-reflection),inset 0 -1px 0 var(--crystal-edge),0 5px 14px var(--crystal-shadow)
+}
+:root.kpsCrystal #home .record>button{background:transparent}
+:root.kpsCrystal #home .starts button:active,:root.kpsCrystal #home .post:active{background:var(--crystal-pressed)}
+:root.kpsCrystal #head button:not(.primary),:root.kpsCrystal #smartStudio #stHead button:not(.primary),
+:root.kpsCrystal #smartStudio .stTopBar button,:root.kpsCrystal #smartStudio #stRatio,:root.kpsCrystal .bar>button,
+:root.kpsCrystal #floatBar,:root.kpsCrystal #smartStudio #stFloating{
+ background:var(--crystal-control);border:1px solid var(--crystal-rim);border-radius:13px;
+ box-shadow:inset 0 1px 0 var(--crystal-reflection),0 2px 6px var(--crystal-shadow);color:var(--ink)
+}
+:root.kpsCrystal #head .primary,:root.kpsCrystal #smartStudio #stHead .primary,:root.kpsCrystal #modal .primary{
+ box-shadow:inset 0 1px 0 var(--crystal-reflection),0 3px 10px var(--crystal-shadow);border-radius:13px
+}
+:root.kpsCrystal #rail button.on,:root.kpsCrystal #smartStudio #stTools button.active,
+:root.kpsCrystal #panel .chips button.on,:root.kpsCrystal #smartStudio .stContext button.active,
+:root.kpsCrystal #modal .kpsPalettes button.on{
+ background:var(--crystal-pressed);border-color:var(--crystal-rim);color:var(--a);
+ box-shadow:inset 0 1px 1px var(--crystal-reflection),0 3px 8px var(--crystal-shadow);border-radius:13px
+}
+:root.kpsCrystal #panel .chips,:root.kpsCrystal #smartStudio .stContext{background:var(--crystal-well)}
+:root.kpsCrystal #smartStudio .stCard{background:var(--crystal-well);border-color:var(--crystal-edge)}
+:root.kpsCrystal #toast{background:var(--paper);color:var(--ink);border:1px solid var(--crystal-rim);box-shadow:0 4px 14px var(--crystal-shadow)}
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+ :root.kpsCrystal #head,:root.kpsCrystal #rail,:root.kpsCrystal #modal,
+ :root.kpsCrystal #smartStudio #stHead,:root.kpsCrystal #smartStudio #stTools{
+  -webkit-backdrop-filter:blur(15px) saturate(150%);backdrop-filter:blur(15px) saturate(150%)
+ }
+}
+@media(max-width:740px){
+ :root.kpsCrystal #side,:root.kpsCrystal #smartStudio #stSide{border-radius:20px 20px 0 0}
+ :root.kpsCrystal #head button:not(.primary),:root.kpsCrystal #smartStudio #stHead button:not(.primary){border-radius:11px}
+}
+@media(prefers-reduced-transparency:reduce){
+ :root.kpsCrystal #head,:root.kpsCrystal #rail,:root.kpsCrystal #side,:root.kpsCrystal #modal,
+ :root.kpsCrystal #smartStudio #stHead,:root.kpsCrystal #smartStudio #stTools,:root.kpsCrystal #smartStudio #stSide{
+ background:var(--paper);-webkit-backdrop-filter:none;backdrop-filter:none
+ }
 }
