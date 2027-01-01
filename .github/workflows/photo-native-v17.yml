@@ -1,0 +1,79 @@
+name: Photo Studio 1.7 native packages
+on:
+  push:
+    branches: [native-v1.7-cinematic]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare offline website assets
+        run: |
+          set -euo pipefail
+          mkdir -p web-assets
+          git archive 78b3e4e130fe922c9a895c63b54e26876c716554 | tar -x -C web-assets
+          test -f web-assets/index.html
+          test -f web-assets/smart-bg/texture-5.jpg
+          python android/prepare_assets.py
+          node --check android/src/main/assets/kps-android.js
+          node --check web-assets/smart.js
+      - name: Build unsigned Android APK
+        run: gradle -p android --no-daemon assembleRelease
+      - name: Stage APK for local signing
+        run: |
+          mkdir -p android-output
+          cp android/build/outputs/apk/release/*-unsigned.apk android-output/KarnatakaPhotoStudio-1.7-unsigned.apk
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          TOOLS=$(find "$SDK/build-tools" -path '*/lib/apksigner.jar' | sort -V | tail -1)
+          cp "$TOOLS" android-output/apksigner.jar
+          "${TOOLS%/lib/apksigner.jar}/zipalign" -c -P 16 4 android-output/KarnatakaPhotoStudio-1.7-unsigned.apk || "${TOOLS%/lib/apksigner.jar}/zipalign" -f -P 16 4 android-output/KarnatakaPhotoStudio-1.7-unsigned.apk android-output/aligned.apk
+          if test -f android-output/aligned.apk; then mv android-output/aligned.apk android-output/KarnatakaPhotoStudio-1.7-unsigned.apk; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-1.7-unsigned
+          path: android-output/
+          retention-days: 7
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build Windows desktop app
+        shell: pwsh
+        run: |
+          dotnet build windows/KarnatakaPhotoStudio.csproj -c Release -o windows/payload
+          if ($LASTEXITCODE -ne 0) { throw 'App build failed' }
+          New-Item -Type Directory windows/payload/web-assets -Force | Out-Null
+          git archive --format=zip --output=web-assets.zip 78b3e4e130fe922c9a895c63b54e26876c716554
+          if ($LASTEXITCODE -ne 0) { throw 'Web asset archive failed' }
+          Expand-Archive -Path web-assets.zip -DestinationPath windows/payload/web-assets -Force
+          if (!(Test-Path windows/payload/web-assets/index.html) -or !(Test-Path windows/payload/web-assets/smart-bg/texture-5.jpg)) { throw "Offline website assets missing" }
+          Compress-Archive -Path windows/payload/* -DestinationPath windows/payload.zip
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          New-Item -Type Directory windows-output -Force | Out-Null
+          $ico=(Resolve-Path windows/studio.ico).Path
+          $payload=(Resolve-Path windows/payload.zip).Path
+          $source=(Resolve-Path windows/Bootstrap.cs).Path
+          $output=Join-Path (Resolve-Path windows-output).Path "KarnatakaPhotoStudio-1.7-Windows-x64.exe"
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/win32icon:$ico" "/resource:$payload,payload.zip" "/out:$output" $source
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe-1.7
+          path: windows-output/
+          retention-days: 7

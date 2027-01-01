@@ -8,7 +8,7 @@ using System.Windows.Forms;
 static class Bootstrap {
     [STAThread] static void Main() {
         try {
-            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KarnatakaPhotoStudio","1.4-v28");
+            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KarnatakaPhotoStudio","1.7-v31");
             var app=Path.Combine(root,"KarnatakaPhotoStudio.exe");
             if(!File.Exists(app)) {
                 var temporary=root+"-"+Guid.NewGuid().ToString("N");
