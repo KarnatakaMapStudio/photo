@@ -1,4 +1,5 @@
-const converter=new Kn(),legacy=k=>/nudi/i.test(k)&&!/uni/i.test(k)
+const converter=new Kn(),legacy=k=>fontMode(k)==='legacy'
+const legacyPart=t=>/[\u0c80-\u0cff\u200c\u200d0-9]/.test(t)
 function ascii(t){return converter.unicode_to_ascii(t,false,false)}
 function typeface(k){
  if(!fonts.includes(k)||document.fonts.check('16px "'+k+'"')&&[...document.fonts].some(f=>f.family===k&&f.status==='loaded'))return
@@ -9,7 +10,7 @@ const kannadaFamilies=['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','
 let fontView=null
 function sampleHTML(key,text,weight){
  const sample=text.trim().replace(/\s+/g,' ')||'ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ'
- const value=legacy(key)?sample.split(/([\u0c80-\u0cff\u200c\u200d]+)/).map((part,i)=>i%2?esc(ascii(part)):'<span style="font-family:Anek Kannada,sans-serif">'+esc(part)+'</span>').join(''):esc(sample)
+ const value=legacy(key)?sample.split(/([\u0c80-\u0cff\u200c\u200d0-9]+)/).map((part,i)=>i%2?esc(ascii(part)):'<span style="font-family:Anek Kannada,sans-serif">'+esc(part)+'</span>').join(''):esc(sample)
  return '<span class="specimen" style="font-family:&quot;'+esc(key)+'&quot;,&quot;Anek Kannada&quot;,sans-serif;font-weight:'+Number(weight)+'">'+value+'</span>'
 }
 function closeFonts(refresh=false){
@@ -27,7 +28,7 @@ function faceList(){
  ensureSheet()
  fontView={o,pos:$('side').scrollTop}
  $('panel').hidden=true
- $('side').insertAdjacentHTML('beforeend','<section id="fontSheet"><div class="fontHead"><input type="search" placeholder="Search fonts" aria-label="Search fonts" oninput="filterFonts(this.value)">'+B('upload','Import','importFont()','flat')+B('check','Done','closeFonts(true)','primary')+'</div><div id="families"></div></section>')
+ $('side').insertAdjacentHTML('beforeend','<section id="fontSheet"><div class="fontHead"><input type="search" placeholder="Search fonts" aria-label="Search fonts" oninput="filterFonts(this.value)">'+B('upload','Import','importFont()','flat')+B('check','Done','closeFonts(true)','primary')+'</div><div id="fontEncodingControl"></div><div id="families"></div></section>')
  drawFonts()
  $('side').scrollTop=0
 }
@@ -37,14 +38,14 @@ function drawFonts(){
  const previous=(localStorage.recentFamilies||'').split('|').filter(v=>installed.includes(v))
  const favourites=(localStorage.starFonts||'').split('|').filter(v=>installed.includes(v))
  const names=[...new Set([o.font,...favourites,...previous,...Object.keys(custom),...kannadaFamilies,...fonts])]
- const list=$('families')
- list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small><span role="button" aria-label="Favourite font" class=fontStar>'+(favourites.includes(k)?'★':'☆')+'</span>'+esc(k.replace(/^Imported /,''))+'</small></button>').join('')
+ const list=$('families');$('fontEncodingControl').innerHTML=fontEncodingUI(o.font)
+ list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small><span role="button" aria-label="Favourite font" class=fontStar>'+(favourites.includes(k)?'★':'☆')+'</span>'+esc(fontName(k))+(validFamily(k)?' · '+esc(fontModeLabel(k)):'')+'</small></button>').join('')
  list.onclick=e=>{
   const b=e.target.closest('button')
   if(!b||o!==O()||o.locked)return
   const k=b.dataset.key
   if(e.target.closest('.fontStar')){localStorage.starFonts=(favourites.includes(k)?favourites.filter(a=>a!==k):[k,...favourites]).join('|');drawFonts();return}
-  if(k!==o.font){set('font',k,false);localStorage.recentFamilies=[...new Set([k,...(localStorage.recentFamilies||'').split('|')])].slice(0,5).join('|')}
+  if(k!==o.font){set('font',k,false);$('fontEncodingControl').innerHTML=fontEncodingUI(k);localStorage.recentFamilies=[...new Set([k,...(localStorage.recentFamilies||'').split('|')])].slice(0,5).join('|')}
   for(const el of list.children){
    el.classList.toggle('on',el===b)
    el.setAttribute('aria-pressed',el===b)
@@ -55,7 +56,7 @@ function drawFonts(){
 function filterFonts(q){
  let count=0
  for(const el of $('families').children){
-  el.hidden=!el.dataset.key.toLowerCase().includes(q.trim().toLowerCase())
+  el.hidden=!(el.dataset.key+' '+fontName(el.dataset.key)+' '+fontModeLabel(el.dataset.key)).toLowerCase().includes(q.trim().toLowerCase())
   if(!el.hidden)count++
  }
  $('families').classList.toggle('emptyList',!count)
@@ -73,7 +74,7 @@ function quick(n){
  let a=fresh(),photos={}
  Object.assign(a,{name:'Quick post · '+formatDisplayDate(new Date()),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
  for(let file of list){let id=uid();photos[id]=await data(file);a.photos.push(photo(id))}
- for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ',...JSON.parse(localStorage['quick'+k]||'{}')})
+ for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ'})
  await openProject({p:a,photos});barKey='top';go('Bars');update();$('words').select()
  })
 }
@@ -81,8 +82,9 @@ function keepBars(){
  for(let k of ['top','bottom']){
  let {text,runs,...s}=p[k];localStorage['quick'+k]=JSON.stringify(s)
  }
- msg('Style saved for new quick posts')
+ msg('Quick post style saved. Apply it manually when needed.')
 }
+function applyQuickStyle(){change(()=>{for(let k of ['top','bottom']){try{Object.assign(p[k],JSON.parse(localStorage['quick'+k]||'{}'))}catch{}}});msg('Saved bar style applied to this post')}
 function layoutTile(n,title,info){
  return '<button class="post" onclick="quick('+n+')"><span class="sample grid'+n+'">'+('<u></u>'.repeat(n))+'</span><span>'+title+'<small>'+info+'</small></span>'+I('chevron-right')+'</button>'
 }
@@ -174,7 +176,7 @@ function makeBlendKey(q,fast,adjusting){
  p.photos.map(f=>adjusting?[f.frameW,f.frameH]:[f.frameW,f.frameH,f.fadeWidth,f.fadePower,f.fadeSoft])])
 }
 function previewPhotos(c,w,d){
- const {top,bottom,layers,shades,...layout}=p
+ const {top,bottom,layers,shades,cinemaLayers,...layout}=p;layout.cinematicFeather=(cinemaLayers||[]).filter(o=>o.type==='Cinematic Blend'&&o.enabled).map(({target,opacity,intensity,softness})=>({target,opacity,intensity,softness}))
  const fast=!!(rangeGesture||pinch||drag?.moved&&(drag.frame||drag.f===F()))
  const budget=p.creative==='Mix'&&[4,6].includes(p.mixMode)?Math.min(1,Math.sqrt(3600000/(w*d*p.photos.length))):1
  const factor=Math.min(budget,fast?540/Math.max(w,d):1)

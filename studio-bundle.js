@@ -101,7 +101,7 @@ function smartPref(k){const fallback={float:false,guides:true,snap:true,handles:
 function setSmartPref(key,on){localStorage['kps_smart_'+key]=on?'1':'0';window.__smartTemplateEditor?.refreshPreferences?.()}
 function setAppPalette(key){applyAppPalette(key);preferences()}
 function preferences(){
- const opts=[['float','Floating text toolbar'],['guides','Alignment guides'],['snap','Snap to centre'],['handles','Adjustment handles'],['reuse','Remember last text style']];
+ const opts=[['float','Floating text toolbar'],['guides','Alignment guides'],['snap','Snap to centre'],['handles','Adjustment handles'],['reuse','Reuse text style in this post']];
  const smartOpen=!!document.getElementById('smartStudio')?.classList.contains('open');
  const rows=(smart)=>opts.map(([k,label])=>'<label class=kpsSettingLine><span>'+(smart&&k==='handles'?'Selection outline':label)+'</span><input type=checkbox '+((smart?smartPref(k):pref(k))?'checked':'')+' onchange="'+(smart?'setSmartPref':'setPref')+'(\''+k+'\',this.checked)"></label>').join('');
  show('Settings',H('Appearance')+row(['Light','Dark','Auto'].map(v=>B(v==='Auto'?'monitor':v==='Light'?'sun':'moon',v,"theme('"+v+"');preferences()",mode===v?'on':'')).join(''))+
@@ -175,7 +175,7 @@ function textControls(o,bar){prep(o);
   row('<b id=fillStart>Text color</b><i></i>'+B('pipette','',`drop=true;msg('Tap a color on the photo')`,'flat','Pick from photo'))+colors('color')+''+paintControls(o,bar)+
 
  (o.kind=='Watermark'?row(['Single','Corner','Grid','Diagonal'].map(t=>B('',t,`set('mode','${t}',true)`,o.mode==t?'on':'')).join(''))+range('opacity','Opacity',0,100)+range('gap','Spacing',110,700):'')+
- (bar?D('Bar style & height',row(B('','Fit each line',"set('fitLines',true,true)",o.fitLines?'on':'')+B('','Wrap text',"set('fitLines',false,true)",o.fitLines?'':'on'))+barUI(o)+directBars(o)+B('save','Save quick post style','keepBars()','wide')):'')+
+ (bar?D('Bar style & height',row(B('','Fit each line',"set('fitLines',true,true)",o.fitLines?'on':'')+B('','Wrap text',"set('fitLines',false,true)",o.fitLines?'':'on'))+barUI(o)+directBars(o)+row(B('save','Save bar style','keepBars()')+B('copy','Apply saved style','applyQuickStyle()'))):'')+
  '<div class="tiles four">'+B('pencil','Edit text',"$('words').focus();$('words').select()")+B('type','Outline',"styles('outline')")+B('copy','Shadow',"styles('shade')")+B('ellipsis','More',"let d=$('format');d.open=!d.open;if(d.open)d.scrollIntoView({block:'start'})")+'</div>'
 }
 function textTab(){sel=p.layers.findLastIndex(x=>x.kind=='Text'&&!x.hidden);if(sel<0){add('Text');$('words').blur()}else go('Text')}
@@ -288,61 +288,191 @@ function exportMenu(){
 ;
 
 /* extras.js */
-
 const extraFonts=['Hubballi','Akaya Kanadaka','Bebas Neue','League Spartan','Archivo Black','Bangers','DM Sans','Inter','Playfair Display','Pacifico','Dancing Script','Righteous','Cinzel','Outfit']
-let savedFonts={},fontDb,loadedFaces=new Map()
-const validFamily=k=>/^(Custom \d+|Imported [a-zA-Z0-9 -]{1,75})$/.test(k)
-async function loadFamily(k,url){
- if(loadedFaces.get(k)?.url===url)return
- let f=new FontFace(k,'url("'+url+'")',{weight:'100 900'});await f.load()
+let savedFonts={},fontDb,loadedFaces=new Map(),fontMeta=Object.create(null),fontImporting=false
+const validFamily=k=>typeof k==='string'&&/^(Custom \d+|Imported [a-zA-Z0-9 -]{1,75})$/.test(k)
+const fontExt=/\.(ttf|otf|woff2?)$/i, fontFileMax=32*1024**2, fontArchiveMax=200*1024**2
+const fontBuiltinInfo=k=>['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','Baloo Tamma 2','Tiro Kannada','Hubballi','Akaya Kanadaka'].includes(k)?'unicode':'latin'
+const knownNudi=s=>/(?:^|[^a-z])nudi(?:[^a-z]|web|kvk|akshar|$)|(?:^|[^a-z])akshra(?:[^a-z]|$)/i.test(s)&&!/(?:unicode|\buni\b)/i.test(s)
+const fontMode=k=>{const m=fontMeta[k];return m?.mode&&m.mode!=='auto'?m.mode:m?.detected||(knownNudi(k)?'legacy':validFamily(k)?'unknown':fontBuiltinInfo(k))}
+const fontModeLabel=k=>fontMeta[k]?.mode==='unicode'?'Unicode / English':({legacy:'Nudi ASCII',unicode:'Unicode Kannada',latin:'English / Unicode',unknown:'Check encoding'}[fontMode(k)]||'Unicode')
+const fontName=k=>fontMeta[k]?.name||k.replace(/^Imported /,'')
+const fontModeOptions=[['auto','Auto detect'],['unicode','Unicode / English'],['legacy','Nudi-compatible ASCII']]
+function fontEncodingUI(k){
+ if(!validFamily(k))return ''
+ const m=fontMeta[k],id=esc(k);
+ return '<label class="kps-font-encoding"><span>Font encoding · '+esc(fontModeLabel(k))+'</span><select aria-label="Font encoding" onchange="setFontEncoding(&quot;'+id+'&quot;,this.value)">'+fontModeOptions.map(([v,t])=>'<option value="'+v+'" '+((m?.mode||'auto')===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+}
+function fontBytes(url){let raw=atob(url.slice(url.indexOf(',')+1)),b=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);return b}
+function inspectFont(bytes,hint=''){
+ // Read the actual sfnt/WOFF character map; filenames only help identify legacy mappings.
+ let b=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes),v=new DataView(b.buffer,b.byteOffset,b.byteLength),tables={},family='',name='',style='',variable=false,hasKannada=false,hasLatin=false,readable=false
+ const tag=(o)=>String.fromCharCode(...b.subarray(o,o+4))
+ try{
+  let signature=tag(0),woff=signature==='wOFF',sfnt=signature==='OTTO'||signature==='true'||signature==='typ1'||v.getUint32(0)===0x10000
+  if(!woff&&!sfnt){if(signature!=='wOF2')throw Error('Unsupported font data');return {detected:knownNudi(hint)?'legacy':/unicode|\buni\b/i.test(hint)?'unicode':'unknown',name:hint,variable:false,readable:false}}
+  let count=v.getUint16(woff?12:4),base=woff?44:12,step=woff?20:16
+  if(count<1||count>512||base+count*step>b.length)throw Error('Invalid font tables')
+  for(let i=0;i<count;i++){
+   let o=base+i*step,t=tag(o),start=v.getUint32(o+(woff?4:8)),len=v.getUint32(o+(woff?8:12)),orig=woff?v.getUint32(o+12):len
+   if(start>b.length||len>b.length-start||orig>fontFileMax)continue
+   tables[t]={start,len,orig}
+  }
+  const table=t=>{let x=tables[t];if(!x)return null;let a=b.subarray(x.start,x.start+x.len);if(woff&&x.len!==x.orig)a=fflate.unzlibSync(a,{out:new Uint8Array(x.orig)});return new DataView(a.buffer,a.byteOffset,a.byteLength)}
+  variable=!!tables.fvar
+  let n=table('name'),names={}
+  if(n&&n.byteLength>=6){
+   let cnt=n.getUint16(2),strings=n.getUint16(4)
+   for(let i=0;i<cnt&&6+12*i+12<=n.byteLength;i++){let o=6+12*i,id=n.getUint16(o+6),platform=n.getUint16(o),lang=n.getUint16(o+4),len=n.getUint16(o+8),start=strings+n.getUint16(o+10);if(![1,2,4,6,16,17].includes(id)||len>2048||start+len>n.byteLength)continue;let rank=(platform===3?4:platform===0?3:1)+(lang===1033?2:0);if(names[id]?.rank>=rank)continue;let a=new Uint8Array(n.buffer,n.byteOffset+start,len),s=new TextDecoder(platform===0||platform===3?'utf-16be':'latin1').decode(a).replace(/\0/g,'').trim();if(s)names[id]={s,rank}}
+   family=names[16]?.s||names[1]?.s||'';style=names[17]?.s||names[2]?.s||'';name=names[4]?.s||family+(style&&!/^(regular|normal)$/i.test(style)?' '+style:'')
+  }
+  let c=table('cmap'),codes=[0x0C85,0x0C86,0x0C95,0x0C95+1,0x0C97,0x0C9A,0x0CA8,0x0CAE,0x0CB0,0x0CB8,0x0CB9],latin=[65,66,90,97,98,122]
+  if(c&&c.byteLength>=4){
+   let result=new Set(),cnt=c.getUint16(2)
+   for(let i=0;i<cnt&&4+i*8+8<=c.byteLength;i++){
+    let o=4+i*8,p=c.getUint16(o),enc=c.getUint16(o+2),a=c.getUint32(o+4);if((p!==0&&!(p===3&&(enc===1||enc===10||enc===0)))||a+6>c.byteLength)continue
+    let fmt=c.getUint16(a)
+    const glyph=cp=>{
+     if(fmt===0)return cp<256&&a+6+cp<c.byteLength?c.getUint8(a+6+cp):0
+     if(fmt===6){let start=c.getUint16(a+6),n=c.getUint16(a+8),pos=a+10+(cp-start)*2;return cp>=start&&cp<start+n&&pos+2<=c.byteLength?c.getUint16(pos):0}
+     if(fmt===4&&a+16<=c.byteLength){
+      let n=c.getUint16(a+6)/2,end=a+14,start=end+2*n+2,delta=start+2*n,range=delta+2*n
+      if(n>10000||range+2*n>c.byteLength)return 0
+      for(let j=0;j<n;j++){let e=c.getUint16(end+2*j);if(cp>e)continue;let s=c.getUint16(start+2*j);if(cp<s)return 0;let d=c.getInt16(delta+2*j),r=c.getUint16(range+2*j);if(!r)return (cp+d)&65535;let pos=range+2*j+r+2*(cp-s);if(pos+2>c.byteLength)return 0;let g=c.getUint16(pos);return g?(g+d)&65535:0}
+     }
+     if((fmt===12||fmt===13)&&a+16<=c.byteLength){let n=c.getUint32(a+12);if(n>100000||a+16+12*n>c.byteLength)return 0;let lo=0,hi=n-1;while(lo<=hi){let j=(lo+hi)>>1,o=a+16+12*j,s=c.getUint32(o),e=c.getUint32(o+4);if(cp<s)hi=j-1;else if(cp>e)lo=j+1;else return c.getUint32(o+8)+(fmt===12?cp-s:0)}}
+     return 0
+    }
+    for(let cp of [...codes,...latin])if(glyph(cp))result.add(cp)
+   }
+   hasKannada=codes.filter(cp=>result.has(cp)).length>=4;hasLatin=latin.filter(cp=>result.has(cp)).length>=4;readable=true
+  }
+ }catch{}
+ let detected=hasKannada?'unicode':knownNudi([hint,family,name].join(' '))?'legacy':hasLatin?'latin':'unknown'
+ return {detected,name:(name||hint||family).slice(0,100),variable,readable}
+}
+function fontRecord(k,url){const m=fontMeta[k]||{};return {k,url,meta:{name:m.name,detected:m.detected,mode:m.mode||'auto',variable:!!m.variable}}}
+async function persistFont(k,url){if(!fontDb)throw Error('Device font storage unavailable');return new Promise((ok,no)=>{let tx=fontDb.transaction('fonts','readwrite');tx.objectStore('fonts').put(fontRecord(k,url),k);tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('Storage unavailable'));tx.onerror=()=>no(tx.error||Error('Storage unavailable'))})}
+async function setFontEncoding(k,mode){
+ if(!validFamily(k)||!['auto','unicode','legacy'].includes(mode)||!fontMeta[k])return
+ fontMeta[k].mode=mode
+ try{if(savedFonts[k])await persistFont(k,savedFonts[k])}catch{msg('Encoding changed for this session; device storage unavailable')}
+ if(fontView){drawFonts();update(false,true)}else if(!landing&&!document.getElementById('smartStudio')?.classList.contains('open'))update(false,true)
+ window.__smartTemplateEditor?.fontEncodingChanged?.()
+}
+function fontModes(used){return Object.fromEntries([...new Set(used)].filter(k=>validFamily(k)&&fontMeta[k]?.mode&&fontMeta[k].mode!=='auto').map(k=>[k,fontMeta[k].mode]))}
+function applyFontModes(modes,allowed){if(!modes||typeof modes!=='object')return;for(let k of allowed)if(validFamily(k)&&fontMeta[k]&&['auto','unicode','legacy'].includes(modes[k]))fontMeta[k].mode=modes[k]}
+async function loadFamily(k,url,info=null,bytes=null){
+ if(loadedFaces.get(k)?.url===url){if(info?.mode&&['auto','unicode','legacy'].includes(info.mode))fontMeta[k].mode=info.mode;return}
+ let b=bytes||fontBytes(url),parsed=inspectFont(b,info?.name||k)
+ let m={...parsed,mode:['auto','unicode','legacy'].includes(info?.mode)?info.mode:'auto'}
+ // Load the original binary directly. Static fonts do not need a variable-weight range.
+ let f
+ try{f=new FontFace(k,b,m.variable?{weight:'100 900'}:{});await f.load()}
+ catch(first){f=new FontFace(k,'url("'+url+'")',m.variable?{weight:'100 900'}:{});await f.load()}
  if(loadedFaces.has(k))document.fonts.delete(loadedFaces.get(k).f)
- document.fonts.add(f);loadedFaces.set(k,{url,f})
+ document.fonts.add(f);loadedFaces.set(k,{url,f});fontMeta[k]=m
 }
 async function initFonts(){
- try{fontDb=await new Promise((ok,no)=>{let r=indexedDB.open('KPSFonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('fonts');r.onsuccess=()=>ok(r.result);r.onerror=no})
+ try{fontDb=await new Promise((ok,no)=>{let r=indexedDB.open('KPSFonts',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('fonts'))r.result.createObjectStore('fonts')};r.onsuccess=()=>ok(r.result);r.onerror=no})
  let r=fontDb.transaction('fonts').objectStore('fonts').getAll()
  let entries=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
- for(let {k,url} of entries)if(validFamily(k)){await loadFamily(k,url);savedFonts[k]=url}
+ let failed=0
+ for(let {k,url,meta} of entries)if(validFamily(k)&&typeof url==='string')try{await loadFamily(k,url,meta);savedFonts[k]=url}catch{failed++}
+ if(failed)msg(failed+' saved font'+(failed===1?'':'s')+' could not load; other fonts are available')
  }catch{msg('Device fonts unavailable. Project fonts still work.')}
 }
-function unzipFonts(bytes){
- let total=0,n=0
- let found=fflate.unzipSync(bytes,{filter:e=>{
- if(!/\.(ttf|otf|woff2?)$/i.test(e.name)||/(^|\/)(__MACOSX|[.])/.test(e.name))return false
- if(++n>120||e.originalSize>12*1024**2||(total+=e.originalSize)>40*1024**2)throw Error('Choose up to 120 fonts and 40 MB uncompressed.')
- return true}})
- return Object.entries(found)
+// Parse the ZIP directory once; extract and validate each font independently.
+// This permits nested folders and avoids decompressing an entire large pack in memory.
+function zipFontEntries(bytes){
+ const b=bytes,v=new DataView(b.buffer,b.byteOffset,b.byteLength),u16=o=>v.getUint16(o,true),u32=o=>v.getUint32(o,true)
+ let end=-1
+ for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--)if(u32(i)===0x06054b50&&i+22+u16(i+20)===b.length){end=i;break}
+ if(end<0)throw Error('Invalid ZIP archive')
+ let count=u16(end+10),offset=u32(end+16);if(count===65535||offset===4294967295)throw Error('ZIP64 archive: split into smaller ZIPs')
+ if(count>20000||offset>end)throw Error('ZIP directory too large')
+ let entries=[]
+ for(let i=0;i<count;i++){
+  if(offset+46>b.length||u32(offset)!==0x02014b50)throw Error('Damaged ZIP directory')
+  let flags=u16(offset+8),method=u16(offset+10),size=u32(offset+20),original=u32(offset+24),n=u16(offset+28),extra=u16(offset+30),comment=u16(offset+32),local=u32(offset+42)
+  if(offset+46+n+extra+comment>b.length)throw Error('Damaged ZIP directory')
+  let name=new TextDecoder('utf-8').decode(b.subarray(offset+46,offset+46+n));offset+=46+n+extra+comment
+  if(!fontExt.test(name)||/(^|\/)(__MACOSX|[.])/.test(name))continue
+  entries.push({name,read(){
+   if(flags&1)throw Error('Password-protected ZIP entry')
+   if(original>fontFileMax)throw Error('Font exceeds 32 MB')
+   if(local+30>b.length||u32(local)!==0x04034b50)throw Error('Damaged ZIP entry')
+   let start=local+30+u16(local+26)+u16(local+28)
+   if(start+size>b.length)throw Error('Truncated ZIP entry')
+   let data=b.subarray(start,start+size),out
+   if(method===0){if(size!==original)throw Error('Invalid entry size');out=data}
+   else if(method===8)out=fflate.inflateSync(data,{out:new Uint8Array(original)})
+   else throw Error('Unsupported ZIP compression')
+   if(out.length!==original)throw Error('Invalid font size')
+   return out
+  }})
+ }
+ return entries
 }
-async function installPack(list){
- const target=O()
- let n=0,skipped=0,first='',local=true,total=0
- for(let f of list){
+function fontDisplayReport(r){
+ let h='<div class="kps-font-report"><div class="row">'+['Added','Already installed','Failed'].map((label,i)=>'<div class="kps-font-count"><b>'+[r.added.length,r.duplicates.length,r.failed.length][i]+'</b><small>'+label+'</small></div>').join('')+'</div>'
+ if(r.localFailed.length)h+='<p>'+r.localFailed.length+' font(s) added for this session/project only. Device storage is full or unavailable.</p>'
+ if(r.failed.length)h+='<details open><summary>Failed fonts ('+r.failed.length+')</summary>'+r.failed.map(e=>'<div class="kps-font-result"><b>'+esc(e.name)+'</b><small>'+esc(e.reason)+'</small></div>').join('')+'</details>'
+ if(r.duplicates.length)h+='<details><summary>Already installed ('+r.duplicates.length+')</summary>'+r.duplicates.map(e=>'<div class="kps-font-result">'+esc(e.name)+'</div>').join('')+'</details>'
+ if(r.added.length)h+='<details><summary>Imported fonts ('+r.added.length+')</summary>'+r.added.map(e=>'<div class="kps-font-result"><b>'+esc(fontName(e.key))+'</b><small>'+esc(fontModeLabel(e.key))+'</small></div>').join('')+'</details>'
+ return h+'</div>'+B('check','Done','dialog.close()','primary wide')
+}
+async function importFontFiles(list){
+ if(fontImporting)return null
+ fontImporting=true
+ let r={added:[],duplicates:[],failed:[],localFailed:[],first:''}
+ let known=new Map()
+ let imported=0
+ async function one(name,read){
+  try{
+   const b=read();if(!b.length)throw Error('Empty font file');if(b.length>fontFileMax)throw Error('Font exceeds 32 MB')
+   const url=await data(new Blob([b],{type:'application/octet-stream'}))
+   if(known.has(url)){const k=known.get(url);custom[k]=savedFonts[k]||custom[k]||url;r.first||=k;r.duplicates.push({name,key:k});return}
+   let base='Imported '+(name.split('/').pop().replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9 -]/g,' ').trim().slice(0,58)||'Font'),k=base,j=2
+   while(Object.hasOwn(savedFonts,k)||Object.hasOwn(custom,k))k=base+' '+j++
+   try{await loadFamily(k,url,{name:name.split('/').pop().replace(/\.[^.]+$/,'')},b)}catch{throw Error('Font rejected by the device font engine; damaged or incompatible font data')}
+   savedFonts[k]=custom[k]=url;known.set(url,k);r.added.push({name,key:k});r.first||=k
+   try{await persistFont(k,url)}catch{r.localFailed.push(name)}
+  }catch(e){r.failed.push({name,reason:e?.message||'Cannot read font'})}
+  finally{if(++imported%8===0){msg('Importing fonts… '+imported+' checked');await new Promise(ok=>setTimeout(ok,0))}}
+ }
  try{
- if(f.size>40*1024**2)throw Error('File above 40 MB')
- let bytes=new Uint8Array(await f.arrayBuffer())
- let arr=/\.zip$/i.test(f.name)?unzipFonts(bytes):[[f.name,bytes]]
- if(!arr.length)skipped++
- for(let [name,b] of arr){
- if(!/\.(ttf|otf|woff2?)$/i.test(name)||b.length>12*1024**2||n>=120||total+b.length>40*1024**2){skipped++;continue}
- let url=await data(new Blob([b],{type:'application/octet-stream'}))
- let duplicate=Object.keys(custom).find(k=>custom[k]===url)
- if(duplicate){first||=duplicate;skipped++;continue}
- let base='Imported '+(name.split('/').pop().replace(/\.[^.]+$/,"").replace(/[^A-Za-z0-9 -]/g,' ').trim().slice(0,58)||'Font'),k=base,j=2
- while(custom[k])k=base+' '+j++
- try{await loadFamily(k,url)}catch{skipped++;continue}
- savedFonts[k]=custom[k]=url;total+=b.length;n++;first||=k
- try{await new Promise((ok,no)=>{let tx=fontDb.transaction('fonts','readwrite');tx.objectStore('fonts').put({k,url},k);tx.oncomplete=ok;tx.onabort=no})}catch{local=false}
- }
- }catch{skipped++}
- }
- if(first&&O()===target&&target?.font){set('font',first,!fontView);if(fontView){$('fontSheet').querySelector('input').value='';drawFonts();$('side').scrollTop=0}}
- msg(n+' fonts added'+(skipped?' · '+skipped+' skipped':'')+(local?'':' · Project only'))
+  await(fontReady??=initFonts())
+  known=new Map(Object.entries({...savedFonts,...custom}).map(([k,url])=>[url,k]))
+  for(let f of list){
+   try{
+    if(f.size>fontArchiveMax)throw Error('Archive or file exceeds 200 MB; split into smaller packs')
+    let bytes=new Uint8Array(await f.arrayBuffer())
+    if(/\.zip$/i.test(f.name)){
+     let entries=zipFontEntries(bytes);if(!entries.length)throw Error('No TTF, OTF, WOFF or WOFF2 fonts found')
+     for(let entry of entries)await one(entry.name,entry.read)
+    }else if(fontExt.test(f.name))await one(f.name,()=>bytes)
+    else throw Error('Unsupported format; use TTF, OTF, WOFF, WOFF2 or ZIP')
+   }catch(e){r.failed.push({name:f.name,reason:e?.message||'Cannot read file'})}
+  }
+ }finally{fontImporting=false}
+ return r
+}
+function showFontReport(r){if(r)show('Font import complete',fontDisplayReport(r))}
+async function installPack(list){
+ const target=O(),r=await importFontFiles(list);if(!r)return
+ if(r.first&&O()===target&&target?.font){set('font',r.first,!fontView);if(fontView){$('fontSheet').querySelector('input').value='';drawFonts();$('side').scrollTop=0}}
+ showFontReport(r)
 }
 function importFont(){choose('.ttf,.otf,.woff,.woff2,.zip',true,installPack)}
 function projectFonts(){
  let used=new Set()
  for(let o of [p.top,p.bottom,...p.layers]){used.add(o.font);for(let r of o.runs||[])used.add(r.style.font)}
  return Object.fromEntries(Object.entries(custom).filter(([k])=>used.has(k)))
+}
+async function ensureExportFonts(names){
+ for(let k of new Set(names.filter(Boolean))){if(!validFamily(k))continue;let url=custom[k]||savedFonts[k];if(!url)throw Error('Imported font missing: '+k);try{await loadFamily(k,url)}catch{throw Error('Imported font cannot load: '+fontName(k))}}
+ await document.fonts.ready
 }
 function barUI(o){
  return `<div class=row><b>Bar height</b><i></i><label><input type=checkbox ${p.linkBars!==false?'checked':''} onchange="change(()=>{p.linkBars=this.checked;if(this.checked)p.top.height=p.bottom.height=O().height})"> Link both</label></div><input type=range min=30 max=340 value="${o.height}" oninput="change(()=>{O().height=+this.value;if(p.linkBars!==false)p.top.height=p.bottom.height=+this.value},false)">`+
@@ -1069,7 +1199,8 @@ Kn.prototype.unicode_to_ascii = function (txt, english_numbers, remove_extra_spa
 ;
 
 /* easy.js */
-const converter=new Kn(),legacy=k=>/nudi/i.test(k)&&!/uni/i.test(k)
+const converter=new Kn(),legacy=k=>fontMode(k)==='legacy'
+const legacyPart=t=>/[\u0c80-\u0cff\u200c\u200d0-9]/.test(t)
 function ascii(t){return converter.unicode_to_ascii(t,false,false)}
 function typeface(k){
  if(!fonts.includes(k)||document.fonts.check('16px "'+k+'"')&&[...document.fonts].some(f=>f.family===k&&f.status==='loaded'))return
@@ -1080,7 +1211,7 @@ const kannadaFamilies=['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','
 let fontView=null
 function sampleHTML(key,text,weight){
  const sample=text.trim().replace(/\s+/g,' ')||'ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ'
- const value=legacy(key)?sample.split(/([\u0c80-\u0cff\u200c\u200d]+)/).map((part,i)=>i%2?esc(ascii(part)):'<span style="font-family:Anek Kannada,sans-serif">'+esc(part)+'</span>').join(''):esc(sample)
+ const value=legacy(key)?sample.split(/([\u0c80-\u0cff\u200c\u200d0-9]+)/).map((part,i)=>i%2?esc(ascii(part)):'<span style="font-family:Anek Kannada,sans-serif">'+esc(part)+'</span>').join(''):esc(sample)
  return '<span class="specimen" style="font-family:&quot;'+esc(key)+'&quot;,&quot;Anek Kannada&quot;,sans-serif;font-weight:'+Number(weight)+'">'+value+'</span>'
 }
 function closeFonts(refresh=false){
@@ -1098,7 +1229,7 @@ function faceList(){
  ensureSheet()
  fontView={o,pos:$('side').scrollTop}
  $('panel').hidden=true
- $('side').insertAdjacentHTML('beforeend','<section id="fontSheet"><div class="fontHead"><input type="search" placeholder="Search fonts" aria-label="Search fonts" oninput="filterFonts(this.value)">'+B('upload','Import','importFont()','flat')+B('check','Done','closeFonts(true)','primary')+'</div><div id="families"></div></section>')
+ $('side').insertAdjacentHTML('beforeend','<section id="fontSheet"><div class="fontHead"><input type="search" placeholder="Search fonts" aria-label="Search fonts" oninput="filterFonts(this.value)">'+B('upload','Import','importFont()','flat')+B('check','Done','closeFonts(true)','primary')+'</div><div id="fontEncodingControl"></div><div id="families"></div></section>')
  drawFonts()
  $('side').scrollTop=0
 }
@@ -1108,14 +1239,14 @@ function drawFonts(){
  const previous=(localStorage.recentFamilies||'').split('|').filter(v=>installed.includes(v))
  const favourites=(localStorage.starFonts||'').split('|').filter(v=>installed.includes(v))
  const names=[...new Set([o.font,...favourites,...previous,...Object.keys(custom),...kannadaFamilies,...fonts])]
- const list=$('families')
- list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small><span role="button" aria-label="Favourite font" class=fontStar>'+(favourites.includes(k)?'★':'☆')+'</span>'+esc(k.replace(/^Imported /,''))+'</small></button>').join('')
+ const list=$('families');$('fontEncodingControl').innerHTML=fontEncodingUI(o.font)
+ list.innerHTML=names.map(k=>'<button type="button" class="'+(k===o.font?'on':'')+'" aria-pressed="'+(k===o.font)+'" data-key="'+esc(k)+'">'+sampleHTML(k,o.text,o.weight)+'<small><span role="button" aria-label="Favourite font" class=fontStar>'+(favourites.includes(k)?'★':'☆')+'</span>'+esc(fontName(k))+(validFamily(k)?' · '+esc(fontModeLabel(k)):'')+'</small></button>').join('')
  list.onclick=e=>{
   const b=e.target.closest('button')
   if(!b||o!==O()||o.locked)return
   const k=b.dataset.key
   if(e.target.closest('.fontStar')){localStorage.starFonts=(favourites.includes(k)?favourites.filter(a=>a!==k):[k,...favourites]).join('|');drawFonts();return}
-  if(k!==o.font){set('font',k,false);localStorage.recentFamilies=[...new Set([k,...(localStorage.recentFamilies||'').split('|')])].slice(0,5).join('|')}
+  if(k!==o.font){set('font',k,false);$('fontEncodingControl').innerHTML=fontEncodingUI(k);localStorage.recentFamilies=[...new Set([k,...(localStorage.recentFamilies||'').split('|')])].slice(0,5).join('|')}
   for(const el of list.children){
    el.classList.toggle('on',el===b)
    el.setAttribute('aria-pressed',el===b)
@@ -1126,7 +1257,7 @@ function drawFonts(){
 function filterFonts(q){
  let count=0
  for(const el of $('families').children){
-  el.hidden=!el.dataset.key.toLowerCase().includes(q.trim().toLowerCase())
+  el.hidden=!(el.dataset.key+' '+fontName(el.dataset.key)+' '+fontModeLabel(el.dataset.key)).toLowerCase().includes(q.trim().toLowerCase())
   if(!el.hidden)count++
  }
  $('families').classList.toggle('emptyList',!count)
@@ -1144,7 +1275,7 @@ function quick(n){
  let a=fresh(),photos={}
  Object.assign(a,{name:'Quick post · '+formatDisplayDate(new Date()),ratio:'4:5',fixed:true,bg:'#000000',gap:0,layout:n==2?4:0})
  for(let file of list){let id=uid();photos[id]=await data(file);a.photos.push(photo(id))}
- for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ',...JSON.parse(localStorage['quick'+k]||'{}')})
+ for(let k of ['top','bottom'])Object.assign(a[k],{fitLines:true,weight:800,size:56,height:135,pad:12,color:k=='top'?'#ffe233':'#ffffff',text:k=='top'?'ನಿಮ್ಮ ಶೀರ್ಷಿಕೆ':'ಇಲ್ಲಿ ಬರೆಯಿರಿ'})
  await openProject({p:a,photos});barKey='top';go('Bars');update();$('words').select()
  })
 }
@@ -1152,8 +1283,9 @@ function keepBars(){
  for(let k of ['top','bottom']){
  let {text,runs,...s}=p[k];localStorage['quick'+k]=JSON.stringify(s)
  }
- msg('Style saved for new quick posts')
+ msg('Quick post style saved. Apply it manually when needed.')
 }
+function applyQuickStyle(){change(()=>{for(let k of ['top','bottom']){try{Object.assign(p[k],JSON.parse(localStorage['quick'+k]||'{}'))}catch{}}});msg('Saved bar style applied to this post')}
 function layoutTile(n,title,info){
  return '<button class="post" onclick="quick('+n+')"><span class="sample grid'+n+'">'+('<u></u>'.repeat(n))+'</span><span>'+title+'<small>'+info+'</small></span>'+I('chevron-right')+'</button>'
 }
@@ -1245,7 +1377,7 @@ function makeBlendKey(q,fast,adjusting){
  p.photos.map(f=>adjusting?[f.frameW,f.frameH]:[f.frameW,f.frameH,f.fadeWidth,f.fadePower,f.fadeSoft])])
 }
 function previewPhotos(c,w,d){
- const {top,bottom,layers,shades,...layout}=p
+ const {top,bottom,layers,shades,cinemaLayers,...layout}=p;layout.cinematicFeather=(cinemaLayers||[]).filter(o=>o.type==='Cinematic Blend'&&o.enabled).map(({target,opacity,intensity,softness})=>({target,opacity,intensity,softness}))
  const fast=!!(rangeGesture||pinch||drag?.moved&&(drag.frame||drag.f===F()))
  const budget=p.creative==='Mix'&&[4,6].includes(p.mixMode)?Math.min(1,Math.sqrt(3600000/(w*d*p.photos.length))):1
  const factor=Math.min(budget,fast?540/Math.max(w,d):1)
@@ -1508,6 +1640,149 @@ function shadePaint(c){
   }
   c.globalAlpha=o.strength/100;c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
  }
+}
+
+;
+
+/* cinema.js */
+/* Shared cinematic library; existing gradient and value overlays remain independent. */
+const cinePresets={
+ 'Bottom Fade':['#140d35','#32204b',85,0,90,'normal'],
+ 'Top Fade':['#10101d','#32204b',80,0,270,'normal'],
+ 'Side Fade':['#15112f','#39294e',82,0,0,'normal'],
+ 'Corner Fade':['#181327','#46264b',80,0,45,'normal'],
+ 'Radial Glow':['#ffe2a0','#e4a1f8',64,2,90,'screen'],
+ 'Vignette':['#080913','#21132e',72,0,90,'multiply'],
+ 'Cinematic Blend':['#241439','#a14376',68,2,90,'normal'],
+ 'Colour Wash':['#b96aa1','#623483',32,2,25,'soft-light'],
+ 'Golden Dust':['#ffe4a1','#c98b3a',68,2,90,'screen'],
+ 'Bokeh':['#ffc8a0','#c79bff',55,2,90,'screen'],
+ 'Light Rays':['#fff0c5','#e3a2ff',46,2,65,'screen'],
+ 'Sparkles':['#fff2bb','#e7bd61',73,2,90,'screen'],
+ 'Smoke & Fog':['#b1a9c7','#796aab',39,2,90,'screen'],
+ 'Light Leak':['#ffc47b','#e9599e',52,2,35,'screen'],
+ 'Lens Flare':['#fff6d8','#7ebcea',56,2,15,'screen'],
+ 'Custom PNG':['#ffffff','#ffffff',100,0,90,'normal']
+};
+const cineBlend=['normal','multiply','screen','overlay','soft-light','hard-light','lighten','darken','color-dodge'];
+const cineRanges={opacity:[0,100],width:[5,200],height:[5,200],x:[-50,150],y:[-50,150],angle:[0,360],rotation:[-180,180],start:[0,99],finish:[1,100],softness:[0,100],intensity:[0,200],count:[8,120]};
+const cineMax=12,cineImages=new Map(),cineTextures=new Map();
+function cineDefault(type='Bottom Fade',target='poster'){
+ const [color,end,opacity,mix,angle,blend]=cinePresets[type]||cinePresets['Bottom Fade'];
+ return {type,target,enabled:true,color,end,middle:'#f8c878',mix,opacity,angle,blend,width:100,height:100,x:50,y:50,rotation:0,start:0,finish:100,softness:85,intensity:100,count:48,png:'',name:''}
+}
+function cineClean(list){
+ if(!Array.isArray(list))return [];
+ return list.slice(0,cineMax).filter(o=>o&&Object.hasOwn(cinePresets,o.type)).map(o=>{
+  let n=cineDefault(o.type,typeof o.target==='string'&&/^(poster|all|photo:[a-zA-Z0-9-]{1,100})$/.test(o.target)?o.target:'poster');
+  for(let [k,[a,b]] of Object.entries(cineRanges))if(Number.isFinite(o[k]))n[k]=Math.max(a,Math.min(b,o[k]));
+  if(n.finish<=n.start)n.finish=n.start+1;
+  for(let k of ['color','end','middle'])if(/^#[0-9a-f]{6}$/i.test(o[k]))n[k]=o[k];
+  n.mix=[0,2,3].includes(o.mix)?o.mix:n.mix;n.blend=cineBlend.includes(o.blend)?o.blend:n.blend;n.enabled=o.enabled!==false;
+  if(typeof o.png==='string'&&o.png.length<=18*1024**2&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(o.png))n.png=o.png;
+  if(typeof o.name==='string')n.name=o.name.slice(0,80);return n
+ })
+}
+function cineImage(src,notify){
+ if(!src)return null;
+ if(!cineImages.has(src)){let im=new Image();im.onload=()=>notify?.();im.src=src;cineImages.set(src,im);if(cineImages.size>16)cineImages.delete(cineImages.keys().next().value)}
+ return cineImages.get(src)
+}
+async function cineReady(list){await Promise.all((list||[]).filter(o=>o.enabled&&o.type==='Custom PNG'&&o.png).map(async o=>{let im=cineImage(o.png);try{await im.decode()}catch{throw Error('Overlay PNG cannot be decoded: '+(o.name||'Custom PNG'))}}))}
+async function cineImportPNG(file){
+ if(!file||file.size>20*1024**2)throw Error('Choose a PNG smaller than 20 MB');
+ const b=new Uint8Array(await file.slice(0,8).arrayBuffer());if(b.length!==8||![137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))throw Error('Choose a valid transparent PNG');
+ const raw=URL.createObjectURL(file);try{let im=new Image();im.src=raw;await im.decode();let z=Math.min(1,2048/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.width*z));cv.height=Math.max(1,Math.round(im.height*z));cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);let png=cv.toDataURL('image/png');cv.width=0;if(png.length>18*1024**2)throw Error('PNG is too complex; choose a smaller overlay');return {png,name:file.name.slice(0,80)}}finally{URL.revokeObjectURL(raw)}
+}
+const cineClamp=v=>Math.max(0,Math.min(1,v));
+function cineSmooth(t){t=cineClamp(t);return t*t*(3-2*t)}
+function cineRGB(a,b,t){return [1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t))}
+function cineColor(o,t,a=1){t=cineClamp(t);let rgb=o.mix===3?(t<.5?cineRGB(o.color,o.middle,t*2):cineRGB(o.middle,o.end,t*2-1)):o.mix===2?cineRGB(o.color,o.end,t):cineRGB(o.color,o.color,0);return 'rgba('+rgb.join(',')+','+cineClamp(a)+')'}
+function cineFade(o,t){let d=cineClamp((t-o.start/100)/Math.max(.01,(o.finish-o.start)/100)),soft=Math.max(.03,o.softness/100);d=cineClamp((d-.5)/soft+.5);return cineClamp(cineSmooth(d)*o.intensity/100)}
+function cineRamp(c,o,radial=false,reverse=false){
+ let a=o.angle*Math.PI/180,x=Math.cos(a),y=Math.sin(a),d=Math.abs(x)+Math.abs(y),g=radial?c.createRadialGradient(0,0,0,0,0,1.42):c.createLinearGradient(-x*d,-y*d,x*d,y*d);
+ for(let j=0;j<=72;j++){let t=j/72,u=reverse?1-t:t;g.addColorStop(t,cineColor(o,u,cineFade(o,u)))}return g
+}
+function cineGlow(c,o,x,y,r,t,alpha){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,cineColor(o,t,alpha));g.addColorStop(.32,cineColor(o,t,alpha*.54));g.addColorStop(1,cineColor(o,t,0));c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)}
+function cineTexture(o,res){
+ const props=['type','color','end','middle','mix','angle','start','finish','softness','intensity','count'],key=res+'|'+props.map(k=>o[k]).join('|');if(cineTextures.has(key))return cineTextures.get(key);
+ let cv=document.createElement('canvas');cv.width=cv.height=res;const c=cv.getContext('2d');c.setTransform(res/2,0,0,res/2,res/2,res/2);
+ const fill=g=>{c.fillStyle=g;c.fillRect(-1,-1,2,2)},type=o.type;let seed=98321;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ const power=Math.min(2,o.intensity/100),soft=o.softness/100,n=Math.round(o.count);
+ if(['Bottom Fade','Top Fade','Side Fade'].includes(type))fill(cineRamp(c,o));
+ else if(type==='Corner Fade'){let a=o.angle*Math.PI/180,x=Math.sign(Math.cos(a))*.95,y=Math.sign(Math.sin(a))*.95,g=c.createRadialGradient(x,y,0,x,y,2.5);for(let i=0;i<=48;i++){let t=i/48;g.addColorStop(t,cineColor(o,1-t,cineFade(o,1-t)))}fill(g)}
+ else if(type==='Radial Glow')fill(cineRamp(c,o,true,true));
+ else if(type==='Vignette')fill(cineRamp(c,o,true,false));
+ else if(type==='Cinematic Blend'){fill(cineRamp(c,o));cineGlow(c,o,-.8,-.52,1.3,1,.22*power);cineGlow(c,o,.95,.08,1.3,.45,.24*power)}
+ else if(type==='Colour Wash'){let a=o.angle*Math.PI/180,x=Math.cos(a),y=Math.sin(a),g=c.createLinearGradient(-x,-y,x,y);for(let i=0;i<=36;i++){let t=i/36;g.addColorStop(t,cineColor(o,t,Math.min(1,power)*(.58+.42*cineFade(o,t))))}fill(g)}
+ else if(['Golden Dust','Bokeh','Sparkles'].includes(type)){
+  for(let i=0;i<n;i++){let x=rnd()*2-1,y=rnd()*2-1,t=rnd(),r=(type==='Bokeh'?.035+rnd()*.19:.004+rnd()*.022)*(.6+power*.4),alpha=(.3+rnd()*.55)*Math.min(1,power)*cineFade(o,Math.max(.4,(y+1)/2));cineGlow(c,o,x,y,r*(type==='Bokeh'?1:3.5),t,alpha*.8);c.fillStyle=cineColor(o,t,alpha);c.beginPath();c.arc(x,y,r*(type==='Bokeh'?.55:.28),0,Math.PI*2);c.fill();
+   if(type==='Sparkles'&&i%3===0){let l=r*(3+soft*2);c.beginPath();c.moveTo(x-l,y);c.quadraticCurveTo(x,y-r,x,y-l);c.quadraticCurveTo(x+r,y,x+l,y);c.quadraticCurveTo(x,y+r,x,y+l);c.quadraticCurveTo(x-r,y,x-l,y);c.fill()}
+  }
+ }else if(type==='Smoke & Fog'){for(let i=0;i<Math.max(10,n/2);i++){let x=rnd()*2-1,y=rnd()*1.5-.35,r=.2+rnd()*.65;cineGlow(c,o,x,y,r,rnd(),(.045+rnd()*.1)*power*cineFade(o,(y+1)/2))}}
+ else if(type==='Light Rays'){
+  let a=o.angle*Math.PI/180,ox=-Math.cos(a)*.8,oy=-Math.sin(a)*.85;cineGlow(c,o,ox,oy,1.05,0,.7*power);
+  for(let i=0;i<Math.max(8,n/3);i++){let th=a+(rnd()-.5)*1.65,r=1.7+rnd(),spread=.02+rnd()*.11,ex=ox+Math.cos(th)*r,ey=oy+Math.sin(th)*r,g=c.createLinearGradient(ox,oy,ex,ey);g.addColorStop(0,cineColor(o,rnd(),.3*power));g.addColorStop(1,cineColor(o,1,0));c.fillStyle=g;c.beginPath();c.moveTo(ox,oy);c.lineTo(ox+Math.cos(th-spread)*r,oy+Math.sin(th-spread)*r);c.lineTo(ox+Math.cos(th+spread)*r,oy+Math.sin(th+spread)*r);c.closePath();c.fill()}
+ }else if(type==='Light Leak'){let a=o.angle*Math.PI/180,x=Math.cos(a)*.95,y=Math.sin(a)*.95;cineGlow(c,o,x,y,1.8,0,.72*power);cineGlow(c,o,x*.5,y*.85,1.25,1,.55*power)}
+ else if(type==='Lens Flare'){let a=o.angle*Math.PI/180,x=Math.cos(a),y=Math.sin(a);cineGlow(c,o,-x*.6,-y*.6,.6,0,.85*power);for(let i=1;i<8;i++)cineGlow(c,o,-x*.6+x*i*.21,-y*.6+y*i*.21,.045+i*.015,i/8,.42*power);let g=c.createLinearGradient(-1,0,1,0);g.addColorStop(0,cineColor(o,0,0));g.addColorStop(.45,cineColor(o,.2,.62*power));g.addColorStop(1,cineColor(o,1,0));c.save();c.rotate(a);c.scale(1,.033+soft*.013);fill(g);c.restore()}
+ cineTextures.set(key,cv);if(cineTextures.size>28){let k=cineTextures.keys().next().value,old=cineTextures.get(k);cineTextures.delete(k);old.width=0}return cv
+}
+function cinePaint(c,o,x,y,w,h,notify){
+ if(!o.enabled||!o.opacity||!w||!h)return;
+ const W=w*o.width/100,H=h*o.height/100,X=x+w*o.x/100,Y=y+h*o.y/100;if(W<=0||H<=0)return;
+ const res=c.canvas.width<200?108:c.canvas.width>3000?1536:c.canvas.width>1600?1024:384;let src=o.type==='Custom PNG'?cineImage(o.png,notify):cineTexture(o,res);
+ if(!src||!(src.naturalWidth||src.width)||!(src.naturalHeight||src.height))return;
+ const rotated=Math.abs(o.rotation)>0.01,feather=o.type!=='Custom PNG'&&(rotated||o.width<100||o.height<100||o.x!==50||o.y!==50);
+ let scratch=null;if(feather){scratch=document.createElement('canvas');scratch.width=scratch.height=res;let q=scratch.getContext('2d');q.drawImage(src,0,0,res,res);q.globalCompositeOperation='destination-in';let f=Math.max(.035,.08+.32*o.softness/100);
+ const edges=[rotated||X-W/2>x+.1,rotated||X+W/2<x+w-.1,rotated||Y-H/2>y+.1,rotated||Y+H/2<y+h-.1];
+ for(let [a,b,vertical] of [[edges[0],edges[1],false],[edges[2],edges[3],true]])if(a||b){let g=q.createLinearGradient(0,0,vertical?0:res,vertical?res:0);g.addColorStop(0,a?'#0000':'#000');if(a)g.addColorStop(f,'#000');if(b)g.addColorStop(1-f,'#000');g.addColorStop(1,b?'#0000':'#000');q.fillStyle=g;q.fillRect(0,0,res,res)}src=scratch}
+ c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.translate(X,Y);c.rotate(o.rotation*Math.PI/180);c.globalAlpha*=o.opacity/100;c.globalCompositeOperation=o.blend==='normal'?'source-over':o.blend;c.drawImage(src,-W/2,-H/2,W,H);c.restore();if(scratch)scratch.width=0
+}
+function cineDrawFor(c,ls,target,x,y,w,h,notify){for(const o of ls||[])if(o.target===target)cinePaint(c,o,x,y,w,h,notify)}
+function cinePhotoId(i){return 'photo:'+i.id}
+function cineUI(owner,ls,idx,options){
+ const act=(a,v='')=>'cineDispatch('+JSON.stringify(owner)+','+JSON.stringify(a)+','+JSON.stringify(v)+')';
+ let o=ls[idx];const btn=(label,a,v='',cls='')=>B('',label,act(a,v),cls);
+ let h='<div class="cine-tool"><div class="cine-layerbar"><strong>Overlay layers</strong>'+btn('+ Layer','add','Bottom Fade','primary')+'</div>';
+ if(ls.length)h+='<div class="cine-layers">'+ls.map((l,i)=>btn((i+1)+'. '+esc(l.type)+(l.enabled?'':' · Off'),'select',i,i===idx?'on':'')).join('')+'</div>';
+ h+='<details class="cine-library" '+(!o?'open':'')+'><summary>Choose overlay design</summary><div class="cine-grid">'+Object.keys(cinePresets).filter(n=>n!=='Custom PNG').map(n=>'<button class="'+(o?.type===n?'on':'')+'" onclick="'+esc(act('preset',n))+'"><canvas width="108" height="62" data-cine-thumb="'+esc(n)+'"></canvas><span>'+esc(n)+'</span></button>').join('')+'</div>'+btn('＋ Import transparent PNG','png','','wide')+'</details>';
+ if(!o)return h+'</div>';
+ const set='cineDispatch('+JSON.stringify(owner)+', "set",';
+ const attr=(k,val)=>esc(set+JSON.stringify(k)+','+val+')');
+ const opt=(label,k,items)=>'<label class="cine-field"><span>'+label+'</span><select onchange="'+attr(k,'this.value')+'">'+items.map(([v,t])=>'<option value="'+esc(v)+'" '+(String(o[k])===String(v)?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+ const slider=(k,label)=>{let [a,b]=cineRanges[k];return '<label class="cine-slider"><span>'+label+' <output>'+o[k]+'</output></span><input aria-label="'+label+'" type="range" min="'+a+'" max="'+b+'" value="'+o[k]+'" oninput="this.previousElementSibling.querySelector(\'output\').textContent=this.value;'+attr(k,'+this.value')+'"></label>'};
+ const color=(k,label)=>'<div><label class="cine-color"><span>'+label+'</span><input aria-label="'+label+'" type="color" value="'+o[k]+'" oninput="'+attr(k,'this.value')+'"></label><div class="cine-swatches">'+['#000000','#ffffff','#e8b957','#f8df9e','#c5cfdb','#ce92ae','#483163','#1b3455'].map(v=>'<button title="'+v+'" aria-label="'+label+' '+v+'" style="background:'+v+'" onclick="'+esc(set+JSON.stringify(k)+','+JSON.stringify(v)+',true)')+'"></button>').join('')+'</div></div>';
+ h+='<div class="cine-current"><strong>'+esc(o.type)+'</strong><label class="cine-switch">On <input type="checkbox" '+(o.enabled?'checked':'')+' onchange="'+attr('enabled','this.checked')+'"></label></div>'+opt('Apply to','target',options)+'<div class="cine-actions">'+btn('Duplicate','duplicate')+btn('Earlier','earlier')+btn('Later','later')+btn('Remove','remove')+'</div>'+slider('opacity','Opacity')+opt('Blend mode','blend',cineBlend.map(n=>[n,n==='normal'?'Normal':n.replace(/-/g,' ')]));
+ if(o.type!=='Custom PNG')h+=opt('Color mode','mix',[[0,'Solid'],[2,'2-color gradient'],[3,'3-color gradient']])+color('color','Color')+(o.mix===3?color('middle','Middle color'):'')+(o.mix?color('end','End color'):'')+slider('angle','Direction')+slider('intensity','Intensity')+slider('start','Fade start')+slider('finish','Fade end')+slider('softness','Softness')+(['Golden Dust','Bokeh','Sparkles','Light Rays','Smoke & Fog'].includes(o.type)?slider('count','Amount'):'');
+ else h+='<p>'+esc(o.name||'Choose a PNG to add this layer')+'</p>'+btn('Replace PNG','replacePNG','','wide');
+ h+='<details class="cine-details"><summary>Size &amp; position</summary>'+slider('width','Width (%)')+slider('height','Height (%)')+slider('x','Horizontal position')+slider('y','Vertical position')+slider('rotation','Rotation')+'</details>'+btn('Reset this layer','reset','','wide')+'</div>';
+ return h
+}
+function cineThumbs(root){if(!root)return;for(let cv of root.querySelectorAll('[data-cine-thumb]')){let c=cv.getContext('2d'),g=c.createLinearGradient(0,0,cv.width,cv.height);g.addColorStop(0,'#695061');g.addColorStop(1,'#1b3049');c.fillStyle=g;c.fillRect(0,0,cv.width,cv.height);cinePaint(c,cineDefault(cv.dataset.cineThumb),0,0,cv.width,cv.height)}}
+function cineMutate(ls,idx,a,v,z,target){
+ let o=ls[idx];if(a==='select')return Math.min(ls.length-1,Math.max(0,+v));
+ if(a==='add'||a==='png'){if(ls.length>=cineMax){msg('Up to '+cineMax+' overlays per post');return idx}ls.push({...cineDefault(a==='png'?'Custom PNG':v,target),...(z||{})});return ls.length-1}
+ if(a==='preset'){if(!o){ls.push(cineDefault(v,target));return ls.length-1}ls[idx]=cineDefault(v,o.target);return idx}
+ if(!o)return idx;
+ if(a==='set'){if(v==='mix')z=+z;if(v==='start')z=Math.min(z,o.finish-1);if(v==='finish')z=Math.max(z,o.start+1);if(Object.hasOwn(o,v))o[v]=z;return idx}
+ if(a==='remove'){ls.splice(idx,1);return Math.max(0,Math.min(idx,ls.length-1))}
+ if(a==='duplicate'){if(ls.length>=cineMax){msg('Up to '+cineMax+' overlays per post');return idx}ls.splice(idx+1,0,{...o});return idx+1}
+ if(a==='earlier'||a==='later'){let j=idx+(a==='earlier'?-1:1);if(j>=0&&j<ls.length){[ls[j],ls[idx]]=[ls[idx],ls[j]];return j}}
+ if(a==='reset'){ls[idx]={...cineDefault(o.type,o.target),png:o.png,name:o.name};return idx}
+ if(a==='replacePNG'){Object.assign(o,z);return idx}
+ return idx
+}
+let cinePhotoOpen=false,cinePhotoIndex=0;
+function cinePhotoPanel(){let ls=p.cinemaLayers||[],opts=[['poster','Entire poster'],['all','All photos'],...p.photos.map((f,i)=>[cinePhotoId(f),'Photo '+(i+1)])];cinePhotoIndex=Math.min(cinePhotoIndex,Math.max(0,ls.length-1));return cineUI('photo',ls,cinePhotoIndex,opts)}
+function cinePhotoDispatch(a,v,z){if(a==='select'){cinePhotoIndex=+v;ui();return}let id=p.id;const apply=(a,v,z)=>{if(p.id!==id)return;const live=a==='set'&&(typeof z==='number'||/^#[\da-f]{6}$/i.test(z));change(()=>{p.cinemaLayers??=[];cinePhotoIndex=cineMutate(p.cinemaLayers,cinePhotoIndex,a,v,z,'poster')},!(live&&v!=='mix'))};if(a==='png'||a==='replacePNG'){choose('image/png',false,async ([f])=>{try{apply(a,v,await cineImportPNG(f))}catch(e){msg(e.message)}});return}apply(a,v,z)}
+function cineDispatch(owner,a,v,z,repaint=false){if(repaint){let root=document.querySelector(owner==='photo'?'#panel':'#stPanel');let label={color:'Color',middle:'Middle color',end:'End color'}[v];let input=[...root.querySelectorAll('input[type=color]')].find(i=>i.getAttribute('aria-label')===label);if(input)input.value=z}if(owner==='photo')cinePhotoDispatch(a,v,z);else window.__smartTemplateEditor?.cineDispatch?.(a,v,z)}
+function cineRenderPhoto(c,poster=false,posterHeight=h){const ls=p.cinemaLayers;if(!ls?.length)return;if(poster){cineDrawFor(c,ls,'poster',0,0,1000,posterHeight,()=>render());return}for(let i=0;i<p.photos.length;i++){const box=boxes[i];if(!box)continue;let [x,y,w,d,path]=box;c.save();if(path)c.clip(path);cineDrawFor(c,ls,'all',x,y,w,d,()=>render());cineDrawFor(c,ls,cinePhotoId(p.photos[i]),x,y,w,d,()=>render());c.restore()}}
+
+function cineBlendFor(list,id){return (list||[]).findLast(o=>o.enabled&&o.type==='Cinematic Blend'&&o.opacity>0&&o.intensity>0&&['all','poster',id].includes(o.target))}
+function cineFeatherPhoto(c,w,h,o,draw){
+ const s=Math.min(Math.max(.05,Math.hypot(c.getTransform().a,c.getTransform().b)),1600/Math.max(w,h));
+ let cv=document.createElement('canvas');cv.width=Math.max(1,Math.ceil(w*s));cv.height=Math.max(1,Math.ceil(h*s));let q=cv.getContext('2d',{alpha:true});q.scale(cv.width/w,cv.height/h);
+ try{draw(q);q.resetTransform();q.globalCompositeOperation='destination-in';let feather=.05+.43*o.softness/100,alpha=1-Math.min(.98,o.opacity/100*o.intensity/100);for(let vertical of [false,true]){let g=q.createLinearGradient(0,0,vertical?0:cv.width,vertical?cv.height:0);g.addColorStop(0,'rgba(0,0,0,'+alpha+')');g.addColorStop(feather,'#000');g.addColorStop(1-feather,'#000');g.addColorStop(1,'rgba(0,0,0,'+alpha+')');q.fillStyle=g;q.fillRect(0,0,cv.width,cv.height)}c.drawImage(cv,0,0,w,h)}finally{cv.width=0}
 }
 
 ;
@@ -2141,7 +2416,7 @@ function jumpText(k){
 /* app.js */
 
 const $=id=>document.getElementById(id),I=n=>icons[n]||'',esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),B=(n,t,a,c='',title=t)=>`<button title="${esc(title)}" class="${c}" onclick="${esc(a)}">${I(n)}${t}</button>`,row=s=>'<div class=row>'+s+'</div>',H=t=>'<h4>'+t+'</h4>',D=(t,s)=>'<details><summary>'+t+'</summary>'+s+'</details>',copy=structuredClone.bind(window),uid=()=>crypto.randomUUID(),fonts=['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','Baloo Tamma 2','Tiro Kannada','Poppins','Montserrat','Roboto','Anton','Oswald'],tabs={Shade:'blend',Photos:'images',Collage:'layout-dashboard',Text:'type',Bars:'panels-top-left',Overlay:'blend',Crop:'crop',Watermark:'stamp',Layers:'layers'},ratios={'Original':0,'1:1':1,'4:5':.8,'3:4':.75,'9:16':9/16,'2:3':2/3,'5:4':1.25,'9:19':9/19,'21:9':21/9,'16:9':16/9,'3:2':1.5,'4:3':4/3,'2:1':2}
-let lastSize={},pics={},files={},p,tab='Collage',ix=0,sel=-1,barKey='top',zoom=1,undo=[],redo=[],timer,notice,drag,db,bounds=[],boxes=[],Y=0,h=0,dirty=false,clip,custom={},styleList=[],recent=[],sample=true
+let projectTextStyle=null;let lastSize={},pics={},files={},p,tab='Collage',ix=0,sel=-1,barKey='top',zoom=1,undo=[],redo=[],timer,notice,drag,db,bounds=[],boxes=[],Y=0,h=0,dirty=false,clip,custom={},styleList=[],recent=[],sample=true
 const C=$('cv'),ctx=C.getContext('2d'),dialog=$('modal'),photo=id=>({id,brightness:100,contrast:100,saturation:100,mono:0,warmth:0,z:1,dx:0,dy:0,r:0,flip:1,fy:1}),style=()=>({font:fonts[0],size:70,color:'#ffffff',weight:700,align:'center',line:1.2,space:0,word:0,pad:14,stroke:0,outline:'#111111',outer:0,edge:'#ffffff',shadow:0,blur:0,direction:60,shade:'#000000',bg:'#000000',alpha:0,round:0,grad:false,end:'#fab04b',bgEnd:'#5146dc',effect:'Plain',runs:[]}),txt=(kind='Text',text='')=>({kind,text,x:.5,y:.5,r:0,opacity:100,sx:1,sy:1,skew:0,flip:1,mode:'Single',gap:280,...style()}),fresh=()=>({id:uid(),name:'Untitled project',photos:[],layers:[],ratio:'1:1',layout:0,gap:12,radius:0,shape:'Rectangle',bg:'#ffffff',top:txt(),bottom:txt()})
 function msg(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(notice);notice=setTimeout(()=>$('toast').hidden=true,2900)}
 function load(id,url){let im=new Image();im.src=url;pics[id]=im;return im.decode()}
@@ -2162,7 +2437,8 @@ c.save();c.scale(w,h)
 if(s=='Heart'){c.moveTo(.5,1);c.bezierCurveTo(-.55,.25,.32,-.25,.5,.16);c.bezierCurveTo(.68,-.25,1.55,.25,.5,1)}
 else{let n=s=='Diamond'?4:s=='Star'?10:6;for(let i=0;i<n;i++){let t=i*Math.PI*2/n,b=n==10&&i%2?.23:.5;c.lineTo(.5+b*Math.sin(t),.5-b*Math.cos(t))}}c.restore()}
 else c.roundRect(0,0,w,h,Math.min(w/2,h/2,r));c.closePath();c.clip()}
-function picture(c,f,w,h,s,r){let im=pics[f.id];if(!im?.naturalWidth)return
+function picture(c,f,w,h,s,r,skipCine=false){let im=pics[f.id];if(!im?.naturalWidth)return
+if(!skipCine&&p?.photos?.includes(f)){let o=cineBlendFor(p.cinemaLayers,cinePhotoId(f));if(o&&w>0&&h>0)return cineFeatherPhoto(c,w,h,o,q=>picture(q,f,w,h,s,r,true))}
 c.save();shape(c,w,h,s,r);c.translate(w/2,h/2);let a=f.r*Math.PI/180,b=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a)),z=Math.max((w*b+h*d)/im.width,(h*b+w*d)/im.height)*f.z
 c.rotate(a);c.scale(f.flip,f.fy);let W=im.width*z,H=im.height*z;if(f.brightness!=null&&[f.brightness,f.contrast,f.saturation,f.mono,f.warmth].join()!= '100,100,100,0,0')c.filter=`brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturation}%) sepia(${f.warmth}%) grayscale(${f.mono}%)`;c.drawImage(previewSource(im),-W/2+f.dx*(W-w*b-h*d)/2,-H/2+f.dy*(H-h*b-w*d)/2,W,H);c.restore()}
 function gradient(c,a,b,w){let g=c.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,a);g.addColorStop(1,b);return g}
@@ -2174,7 +2450,7 @@ function font(f){c.font=(o.italic?'italic ':'')+f.weight+' '+f.size+'px "'+f.fon
 let units=[]
 for(let {segment:t,index:j} of segment.segment(o.text)){
 let prev=units.at(-1)
-if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!o.wave&&!o.perspective&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
+if(prev&&(legacyPart(t)===legacyPart(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!o.wave&&!o.perspective&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
 else units.push({t,j})}
 // Measure the longest word before wrapping so the first rows don't jump
 // when a wider Kannada word occurs later in the caption.
@@ -2185,15 +2461,16 @@ if(wrapping){
   if(!t.trim()){wordWidth=0;continue}
   let f=o
   for(const r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
+  if(legacy(f.font)&&!legacyPart(t))f={...f,font:'Anek Kannada'}
   font(f)
-  wordWidth+=c.measureText(legacy(f.font)&&/[ಀ-೿]/.test(t)?ascii(t):t).width
+  wordWidth+=c.measureText(legacy(f.font)&&legacyPart(t)?ascii(t):t).width
   max=Math.min(1000,Math.max(max,wordWidth))
  }
 }
 for(let {t,j} of units){
 if(t=='\n'){lines.push([]);width=0;continue}
 let f=o;for(let r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
-if(legacy(f.font)){if(/[ಀ-೿]/.test(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
+if(legacy(f.font)){if(legacyPart(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
 font(f);let m=c.measureText(t)
 
 if(!(bar?o.fitLines:o.fitWidth)&&m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
@@ -2270,7 +2547,7 @@ let c=out.getContext('2d'),im=pics[p.photos[0]?.id],rot=p.photos[0]?.r%180==90,r
 defaults12();h=1000/ratio;Y=heightFor(c,p.top);let bot=heightFor(c,p.bottom);let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
 let ow=Math.round(1000*z),oh=Math.round(total*z);if(out===C)lastSize={total,original:im?(rot?im.height:im.width):1080};if(out===C&&ow===out.width&&oh===out.height&&c.reset)c.reset();else{out.width=ow;out.height=oh}c.scale(out.width/1000,out.height/total);c.imageSmoothingQuality=out===C?'medium':'high';c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,total,90,false,500,total/2):p.bg;c.fillRect(0,0,1000,total);c.save();c.translate(0,Y);c.beginPath();c.rect(0,0,1000,h);c.clip()
 if(out===C)previewPhotos(c,ow,oh);else composePhotos(c)
-shadePaint(c);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
+shadePaint(c);cineRenderPhoto(c);cineRenderPhoto(c,true,h);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
 function draw(x,y){c.save();c.translate(x,y);c.globalAlpha=o.opacity/100;c.rotate(o.r*Math.PI/180);c.transform(o.sx*o.flip,0,o.skew/100,o.sy,0,0)
 let W=o.w,H=W*pics[o.id]?.height/pics[o.id]?.width
 if(o.kind==='Map')H=drawMap(c,o);else if(o.kind=='Overlay'){c.save();c.translate(-W/2,-H/2);picture(c,{...photo(o.id)},W,H,o.shape,o.round);c.restore()}else [W,H]=lettering(c,o)
@@ -2372,7 +2649,7 @@ function change(fn,redraw=true){
  }
  remember();fn();update(redraw)
 }
-function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
+function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab==='Text'&&L()&&pref('reuse'))projectTextStyle=styleOf(L());dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
 function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
 function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
@@ -2399,7 +2676,7 @@ function removeWords(){
  change(()=>{p.layers.splice(sel,1);sel=-1})
  $('side').scrollTop=0
 }
-function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else{Object.assign(o,{blur:6,shadow:3});if(pref('reuse'))try{Object.assign(o,JSON.parse(localStorage.lastTextStyle||'{}'))}catch{}}sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
+function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else{Object.assign(o,{blur:6,shadow:3});if(pref('reuse')&&projectTextStyle)Object.assign(o,structuredClone(projectTextStyle))}sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
 function styleOf(o){
  const exclude='kind text x y r sx sy flip skew group locked hidden mode runs offsets wordPoints lineMove moveWords fixedPos pieceStart pieceEnd shadeId'.split(' ')
  return Object.fromEntries(Object.entries(o).filter(([k,v])=>!exclude.includes(k)&&typeof v!=='object'))
@@ -2432,7 +2709,7 @@ $('title').textContent=p.name
 let addPhotos=B('plus',sample?'Choose photos':'Add photos',"pick('add')",'primary wide')
 if(tab=='Collage'){
 s=collage(n,addPhotos)
-}else if(tab=='Shade'){s=shadePanel()}else if(tab=='Tools'){s=toolGrid()}else if(tab=='Photos'||tab=='Crop'){
+}else if(tab=='Shade'){s='<div class=cine-switchbar>'+B('','Gradient overlays','cinePhotoOpen=false;ui()',cinePhotoOpen?'':'on')+B('','Cinematic library','cinePhotoOpen=true;ui()',cinePhotoOpen?'on':'')+'</div>'+(cinePhotoOpen?cinePhotoPanel():shadePanel())}else if(tab=='Tools'){s=toolGrid()}else if(tab=='Photos'||tab=='Crop'){
 s=photoPanel(f,addPhotos,n)
 }else if(tab=='Bars')s=editor(o,true)
 else if(tab=='Layers'){
@@ -2445,7 +2722,7 @@ if(l.locked)s+=B('lock','Unlock','change(()=>L().locked=false)','wide')
 else {let actions=row(B('copy','','change(()=>{let v=copy(L());delete v.shadeId;v.y+=.05;sel=p.layers.push(v)-1})','','Duplicate')+B('arrow-up','','move(1)','','Forward')+B('arrow-down','','move(-1)','','Backward')+B('trash-2','','change(()=>{p.layers.splice(sel,1);sel=-1})','','Delete'));s+=(tab==='Map'?mapControls(l):tab=='Overlay'?range('w','Width',20,2000)+range('opacity','Opacity',0,100)+row(B('refresh-cw','Replace',"pick('swap')")+B('flip-horizontal','Flip','set("flip",-O().flip)'))+select('shape','Mask',shapes)+range('round','Corners',0,300):editor(l,false))+D('Position & transform',range('x','Horizontal',0,1,.001)+range('y','Vertical',0,1,.001)+range('r','Rotate',-180,180)+range('opacity','Opacity',0,100)+range('sx','Stretch X',.2,4,.05)+range('sy','Stretch Y',.2,4,.05)+range('skew','Skew',-100,100)+B('flip-horizontal','Flip','set("flip",-O().flip)'))+actions}
 }else s+='<p>Choose a layer on the canvas or add a new one.</p>';s+=plus
 }
-$('panel').innerHTML=s;miniatures();$('panel').dataset.tool=tab;if(same){document.querySelectorAll('#panel details').forEach(e=>e.open=opened.includes(e.id||e.firstChild.textContent));document.querySelectorAll('#panel .strip,#panel .chips,#panel .designs,#panel .looks').forEach((e,i)=>e[e.matches(".designs,.looks")?'scrollTop':'scrollLeft']=scrolls[i]||0);$('side').scrollTop=prev}else $('side').scrollTop=0
+$('panel').innerHTML=s;miniatures();if(tab==='Shade'&&cinePhotoOpen)cineThumbs($('panel'));$('panel').dataset.tool=tab;if(same){document.querySelectorAll('#panel details').forEach(e=>e.open=opened.includes(e.id||e.firstChild.textContent));document.querySelectorAll('#panel .strip,#panel .chips,#panel .designs,#panel .looks').forEach((e,i)=>e[e.matches(".designs,.looks")?'scrollTop':'scrollLeft']=scrolls[i]||0);$('side').scrollTop=prev}else $('side').scrollTop=0
 }
 function turn(d){if(!F())return;change(()=>{F().r=(F().r+d)%360})}
 function move(d){if(p.layers[sel+d])change(()=>{let a=p.layers.splice(sel,1)[0];p.layers.splice(sel+=d,0,a)})}
@@ -2477,6 +2754,7 @@ pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
 }
 if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){onBar(e,x,y);return}
 if(lineGrab(e,x,y))return
+if(tab==='Shade'&&cinePhotoOpen)return;
 if(tab==='Shade'){
  const o=shadeCurrent(),box=o&&overlayBox(o)
  if(!o||o.hidden||!box)return
@@ -2574,7 +2852,7 @@ C.oncontextmenu=e=>e.preventDefault()
 C.onlostpointercapture=e=>{pendingRemove=null;clearTimeout(swapTimer);release(e);let m=drag?.moved;drag=null;if(m)update();else render()}
 function show(t,s){cancelPicker();dialog.scrollTop=0;dialog.innerHTML=B('x','','dialog.close()','flat close','Close')+'<h2>'+t+'</h2>'+s;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
 function back(){if(document.body.classList.contains('full')){document.body.classList.remove('full');return true}if(!landing){home();return true}return false}
-function choose(accept,multiple,cb){let a=document.createElement('input');a.type='file';a.accept=accept;a.multiple=multiple;a.onchange=()=>{if(a.files.length)cb([...a.files]).catch(e=>{console.error(e);msg('Cannot open this file')})};a.click()}
+function choose(accept,multiple,cb){let a=document.createElement('input');a.type='file';a.accept=accept;a.multiple=multiple;a.hidden=true;document.body.append(a);a.oncancel=()=>a.remove();a.onchange=()=>{let files=[...a.files];a.remove();if(files.length)cb(files).catch(e=>{console.error(e);msg('Cannot open this file')})};a.click()}
 function data(file){return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
 function pick(mode){choose('image/*',!['replace','swap'].includes(mode),async arr=>{
 let first=sample&&mode=='add',limit=mode=='add'?10-(first?0:p.photos.length):mode=='replace'?1:10
@@ -2589,14 +2867,14 @@ if(first){undo=[];ui()};navigator.storage?.persist?.().catch(()=>{})})}
 
 function transaction(method,...args){return new Promise((ok,no)=>{let tx=db.transaction('projects','readwrite'),r=tx.objectStore('projects')[method](...args);tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)})}
 function pack(){let photos={};if(p.bgPhoto&&files[p.bgPhoto])photos[p.bgPhoto]=files[p.bgPhoto];for(let f of [...p.photos,...p.layers])if(files[f.id])photos[f.id]=files[f.id]
-return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
+const usedFonts=projectFonts();return {p,photos,custom:usedFonts,fontModes:fontModes(Object.keys(usedFonts)),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');await ensureProjectMaps(a.p.layers);mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());if(!p||p.id!==a.p.id)projectTextStyle=null;if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');await ensureProjectMaps(a.p.layers);mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
-for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
-for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
+let missingFonts=[];for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))continue;try{await loadFamily(k,url)}catch{missingFonts.push(k)}}applyFontModes(a.fontModes,Object.keys(fontsIn))
+for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;p.cinemaLayers=cineClean(p.cinemaLayers);cinePhotoOpen=false;cinePhotoIndex=0;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id;if(missingFonts.length)msg(missingFonts.length+' project font(s) unavailable; re-import before exporting.')}
 async function projectList(){let all=[];if(db)await new Promise((ok,no)=>{let r=db.transaction('projects').objectStore('projects').openCursor();r.onerror=no;r.onsuccess=()=>{let c=r.result;if(!c)return ok();let {p,preview,date}=c.value;all.push({p,preview,date});c.continue()}})
 return all.sort((a,b)=>b.date-a.date)}
 
@@ -2612,7 +2890,7 @@ for(let o of [a.p,a.p.top,a.p.bottom,...a.p.layers,...a.p.photos]){
 if(!o||Object.keys(o).some(k=>['__proto__','prototype','constructor'].includes(k)))throw Error()
 for(let [k,v] of Object.entries(o)){if(['name','text'].includes(k)){if(typeof v!='string')throw Error();continue}
 if(['offsets','wordPoints'].includes(k)&&Array.isArray(v)&&v.every(z=>z===null||Array.isArray(z)&&z.length===2&&z.every(Number.isFinite)))continue
-if(['top','bottom','layers','photos','runs','shades'].includes(k))continue
+if(['top','bottom','layers','photos','runs','shades','cinemaLayers'].includes(k))continue
 if(typeof v=='string'&&!/^[A-Za-z0-9 #.:-]+$/.test(v)||typeof v=='object')throw Error()}
 if(o.barGap!==undefined&&(!Number.isFinite(o.barGap)||o.barGap<1))throw Error();if(o.height!==undefined&&(!(typeof o.height=='number')||o.height<1||o.height>500))throw Error();if(o.kind&&['Grid','Diagonal'].includes(o.mode)&&!(typeof o.gap=='number'&&o.gap>=100))throw Error()}
 for(let f of [...a.p.photos,...a.p.layers.filter(o=>o.kind=='Overlay')])if(!['0','1','3'].includes(f.id)&&!Object.hasOwn(a.photos,f.id))throw Error()
@@ -2625,8 +2903,8 @@ dialog.close()}
 
 function dimensions(){render($('proof'),440);$('qualityBox').hidden=$('fmt').value=='PNG';let m=+$('res').value,r=lastSize.total/1000,w=m?m/Math.max(1,r):lastSize.original;$('size').textContent=Math.round(w)+' × '+Math.round(w*r)+' px'+(m>4000?' · 8K needs more free memory.':'')}
 async function downloadImage(btn){btn.disabled=true;btn.textContent='Rendering…';let c=document.createElement('canvas')
-try{await document.fonts.ready;let ext=$('fmt').value.toLowerCase(),mime='image/'+(ext=='jpg'?'jpeg':ext);render(c,+$('res').value);let blob=await new Promise(ok=>c.toBlob(ok,mime,+$('quality').value/100));if(!blob||blob.type!=mime)throw Error();await send(blob,ext)}
-catch(e){alert('Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
+try{await cineReady(p.cinemaLayers);await ensureExportFonts([p.top,p.bottom,...p.layers].flatMap(o=>[o.font,...(o.runs||[]).map(r=>r.style.font)]));let ext=$('fmt').value.toLowerCase(),mime='image/'+(ext=='jpg'?'jpeg':ext);render(c,+$('res').value);let blob=await new Promise(ok=>c.toBlob(ok,mime,+$('quality').value/100));if(!blob||blob.type!=mime)throw Error();await send(blob,ext)}
+catch(e){alert(e?.message?.startsWith('Imported font')?e.message+'. Re-import the font before exporting.':e?.message?.startsWith('Overlay PNG')?e.message:'Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
 let studioDbReady;
 function start(){
 fonts.push(...extraFonts);theme(mode);dialog.onclose=()=>dialog.classList.remove('large')
@@ -2646,8 +2924,8 @@ function stLoadEditor(){
  if(window.__smartTemplateEditor)return Promise.resolve(window.__smartTemplateEditor);
  if(stLoadPromise)return stLoadPromise;
  stLoadPromise=new Promise((resolve,reject)=>{
-   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=28';
-   let js=document.createElement('script');js.src='smart.js?v=28';
+   let css=document.createElement('link');css.rel='stylesheet';css.href='smart.css?v=31';
+   let js=document.createElement('script');js.src='smart.js?v=31';
    let cssReady=new Promise(ok=>{css.onload=ok;css.onerror=ok});js.onload=()=>window.__smartTemplateEditor?cssReady.then(()=>resolve(window.__smartTemplateEditor)):reject(new Error('Smart Templates did not initialize'));
    js.onerror=()=>reject(new Error('Smart Templates failed to load'));
    document.head.append(css,js);

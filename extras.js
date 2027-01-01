@@ -1,58 +1,188 @@
-
 const extraFonts=['Hubballi','Akaya Kanadaka','Bebas Neue','League Spartan','Archivo Black','Bangers','DM Sans','Inter','Playfair Display','Pacifico','Dancing Script','Righteous','Cinzel','Outfit']
-let savedFonts={},fontDb,loadedFaces=new Map()
-const validFamily=k=>/^(Custom \d+|Imported [a-zA-Z0-9 -]{1,75})$/.test(k)
-async function loadFamily(k,url){
- if(loadedFaces.get(k)?.url===url)return
- let f=new FontFace(k,'url("'+url+'")',{weight:'100 900'});await f.load()
+let savedFonts={},fontDb,loadedFaces=new Map(),fontMeta=Object.create(null),fontImporting=false
+const validFamily=k=>typeof k==='string'&&/^(Custom \d+|Imported [a-zA-Z0-9 -]{1,75})$/.test(k)
+const fontExt=/\.(ttf|otf|woff2?)$/i, fontFileMax=32*1024**2, fontArchiveMax=200*1024**2
+const fontBuiltinInfo=k=>['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','Baloo Tamma 2','Tiro Kannada','Hubballi','Akaya Kanadaka'].includes(k)?'unicode':'latin'
+const knownNudi=s=>/(?:^|[^a-z])nudi(?:[^a-z]|web|kvk|akshar|$)|(?:^|[^a-z])akshra(?:[^a-z]|$)/i.test(s)&&!/(?:unicode|\buni\b)/i.test(s)
+const fontMode=k=>{const m=fontMeta[k];return m?.mode&&m.mode!=='auto'?m.mode:m?.detected||(knownNudi(k)?'legacy':validFamily(k)?'unknown':fontBuiltinInfo(k))}
+const fontModeLabel=k=>fontMeta[k]?.mode==='unicode'?'Unicode / English':({legacy:'Nudi ASCII',unicode:'Unicode Kannada',latin:'English / Unicode',unknown:'Check encoding'}[fontMode(k)]||'Unicode')
+const fontName=k=>fontMeta[k]?.name||k.replace(/^Imported /,'')
+const fontModeOptions=[['auto','Auto detect'],['unicode','Unicode / English'],['legacy','Nudi-compatible ASCII']]
+function fontEncodingUI(k){
+ if(!validFamily(k))return ''
+ const m=fontMeta[k],id=esc(k);
+ return '<label class="kps-font-encoding"><span>Font encoding · '+esc(fontModeLabel(k))+'</span><select aria-label="Font encoding" onchange="setFontEncoding(&quot;'+id+'&quot;,this.value)">'+fontModeOptions.map(([v,t])=>'<option value="'+v+'" '+((m?.mode||'auto')===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+}
+function fontBytes(url){let raw=atob(url.slice(url.indexOf(',')+1)),b=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);return b}
+function inspectFont(bytes,hint=''){
+ // Read the actual sfnt/WOFF character map; filenames only help identify legacy mappings.
+ let b=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes),v=new DataView(b.buffer,b.byteOffset,b.byteLength),tables={},family='',name='',style='',variable=false,hasKannada=false,hasLatin=false,readable=false
+ const tag=(o)=>String.fromCharCode(...b.subarray(o,o+4))
+ try{
+  let signature=tag(0),woff=signature==='wOFF',sfnt=signature==='OTTO'||signature==='true'||signature==='typ1'||v.getUint32(0)===0x10000
+  if(!woff&&!sfnt){if(signature!=='wOF2')throw Error('Unsupported font data');return {detected:knownNudi(hint)?'legacy':/unicode|\buni\b/i.test(hint)?'unicode':'unknown',name:hint,variable:false,readable:false}}
+  let count=v.getUint16(woff?12:4),base=woff?44:12,step=woff?20:16
+  if(count<1||count>512||base+count*step>b.length)throw Error('Invalid font tables')
+  for(let i=0;i<count;i++){
+   let o=base+i*step,t=tag(o),start=v.getUint32(o+(woff?4:8)),len=v.getUint32(o+(woff?8:12)),orig=woff?v.getUint32(o+12):len
+   if(start>b.length||len>b.length-start||orig>fontFileMax)continue
+   tables[t]={start,len,orig}
+  }
+  const table=t=>{let x=tables[t];if(!x)return null;let a=b.subarray(x.start,x.start+x.len);if(woff&&x.len!==x.orig)a=fflate.unzlibSync(a,{out:new Uint8Array(x.orig)});return new DataView(a.buffer,a.byteOffset,a.byteLength)}
+  variable=!!tables.fvar
+  let n=table('name'),names={}
+  if(n&&n.byteLength>=6){
+   let cnt=n.getUint16(2),strings=n.getUint16(4)
+   for(let i=0;i<cnt&&6+12*i+12<=n.byteLength;i++){let o=6+12*i,id=n.getUint16(o+6),platform=n.getUint16(o),lang=n.getUint16(o+4),len=n.getUint16(o+8),start=strings+n.getUint16(o+10);if(![1,2,4,6,16,17].includes(id)||len>2048||start+len>n.byteLength)continue;let rank=(platform===3?4:platform===0?3:1)+(lang===1033?2:0);if(names[id]?.rank>=rank)continue;let a=new Uint8Array(n.buffer,n.byteOffset+start,len),s=new TextDecoder(platform===0||platform===3?'utf-16be':'latin1').decode(a).replace(/\0/g,'').trim();if(s)names[id]={s,rank}}
+   family=names[16]?.s||names[1]?.s||'';style=names[17]?.s||names[2]?.s||'';name=names[4]?.s||family+(style&&!/^(regular|normal)$/i.test(style)?' '+style:'')
+  }
+  let c=table('cmap'),codes=[0x0C85,0x0C86,0x0C95,0x0C95+1,0x0C97,0x0C9A,0x0CA8,0x0CAE,0x0CB0,0x0CB8,0x0CB9],latin=[65,66,90,97,98,122]
+  if(c&&c.byteLength>=4){
+   let result=new Set(),cnt=c.getUint16(2)
+   for(let i=0;i<cnt&&4+i*8+8<=c.byteLength;i++){
+    let o=4+i*8,p=c.getUint16(o),enc=c.getUint16(o+2),a=c.getUint32(o+4);if((p!==0&&!(p===3&&(enc===1||enc===10||enc===0)))||a+6>c.byteLength)continue
+    let fmt=c.getUint16(a)
+    const glyph=cp=>{
+     if(fmt===0)return cp<256&&a+6+cp<c.byteLength?c.getUint8(a+6+cp):0
+     if(fmt===6){let start=c.getUint16(a+6),n=c.getUint16(a+8),pos=a+10+(cp-start)*2;return cp>=start&&cp<start+n&&pos+2<=c.byteLength?c.getUint16(pos):0}
+     if(fmt===4&&a+16<=c.byteLength){
+      let n=c.getUint16(a+6)/2,end=a+14,start=end+2*n+2,delta=start+2*n,range=delta+2*n
+      if(n>10000||range+2*n>c.byteLength)return 0
+      for(let j=0;j<n;j++){let e=c.getUint16(end+2*j);if(cp>e)continue;let s=c.getUint16(start+2*j);if(cp<s)return 0;let d=c.getInt16(delta+2*j),r=c.getUint16(range+2*j);if(!r)return (cp+d)&65535;let pos=range+2*j+r+2*(cp-s);if(pos+2>c.byteLength)return 0;let g=c.getUint16(pos);return g?(g+d)&65535:0}
+     }
+     if((fmt===12||fmt===13)&&a+16<=c.byteLength){let n=c.getUint32(a+12);if(n>100000||a+16+12*n>c.byteLength)return 0;let lo=0,hi=n-1;while(lo<=hi){let j=(lo+hi)>>1,o=a+16+12*j,s=c.getUint32(o),e=c.getUint32(o+4);if(cp<s)hi=j-1;else if(cp>e)lo=j+1;else return c.getUint32(o+8)+(fmt===12?cp-s:0)}}
+     return 0
+    }
+    for(let cp of [...codes,...latin])if(glyph(cp))result.add(cp)
+   }
+   hasKannada=codes.filter(cp=>result.has(cp)).length>=4;hasLatin=latin.filter(cp=>result.has(cp)).length>=4;readable=true
+  }
+ }catch{}
+ let detected=hasKannada?'unicode':knownNudi([hint,family,name].join(' '))?'legacy':hasLatin?'latin':'unknown'
+ return {detected,name:(name||hint||family).slice(0,100),variable,readable}
+}
+function fontRecord(k,url){const m=fontMeta[k]||{};return {k,url,meta:{name:m.name,detected:m.detected,mode:m.mode||'auto',variable:!!m.variable}}}
+async function persistFont(k,url){if(!fontDb)throw Error('Device font storage unavailable');return new Promise((ok,no)=>{let tx=fontDb.transaction('fonts','readwrite');tx.objectStore('fonts').put(fontRecord(k,url),k);tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('Storage unavailable'));tx.onerror=()=>no(tx.error||Error('Storage unavailable'))})}
+async function setFontEncoding(k,mode){
+ if(!validFamily(k)||!['auto','unicode','legacy'].includes(mode)||!fontMeta[k])return
+ fontMeta[k].mode=mode
+ try{if(savedFonts[k])await persistFont(k,savedFonts[k])}catch{msg('Encoding changed for this session; device storage unavailable')}
+ if(fontView){drawFonts();update(false,true)}else if(!landing&&!document.getElementById('smartStudio')?.classList.contains('open'))update(false,true)
+ window.__smartTemplateEditor?.fontEncodingChanged?.()
+}
+function fontModes(used){return Object.fromEntries([...new Set(used)].filter(k=>validFamily(k)&&fontMeta[k]?.mode&&fontMeta[k].mode!=='auto').map(k=>[k,fontMeta[k].mode]))}
+function applyFontModes(modes,allowed){if(!modes||typeof modes!=='object')return;for(let k of allowed)if(validFamily(k)&&fontMeta[k]&&['auto','unicode','legacy'].includes(modes[k]))fontMeta[k].mode=modes[k]}
+async function loadFamily(k,url,info=null,bytes=null){
+ if(loadedFaces.get(k)?.url===url){if(info?.mode&&['auto','unicode','legacy'].includes(info.mode))fontMeta[k].mode=info.mode;return}
+ let b=bytes||fontBytes(url),parsed=inspectFont(b,info?.name||k)
+ let m={...parsed,mode:['auto','unicode','legacy'].includes(info?.mode)?info.mode:'auto'}
+ // Load the original binary directly. Static fonts do not need a variable-weight range.
+ let f
+ try{f=new FontFace(k,b,m.variable?{weight:'100 900'}:{});await f.load()}
+ catch(first){f=new FontFace(k,'url("'+url+'")',m.variable?{weight:'100 900'}:{});await f.load()}
  if(loadedFaces.has(k))document.fonts.delete(loadedFaces.get(k).f)
- document.fonts.add(f);loadedFaces.set(k,{url,f})
+ document.fonts.add(f);loadedFaces.set(k,{url,f});fontMeta[k]=m
 }
 async function initFonts(){
- try{fontDb=await new Promise((ok,no)=>{let r=indexedDB.open('KPSFonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('fonts');r.onsuccess=()=>ok(r.result);r.onerror=no})
+ try{fontDb=await new Promise((ok,no)=>{let r=indexedDB.open('KPSFonts',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('fonts'))r.result.createObjectStore('fonts')};r.onsuccess=()=>ok(r.result);r.onerror=no})
  let r=fontDb.transaction('fonts').objectStore('fonts').getAll()
  let entries=await new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=no})
- for(let {k,url} of entries)if(validFamily(k)){await loadFamily(k,url);savedFonts[k]=url}
+ let failed=0
+ for(let {k,url,meta} of entries)if(validFamily(k)&&typeof url==='string')try{await loadFamily(k,url,meta);savedFonts[k]=url}catch{failed++}
+ if(failed)msg(failed+' saved font'+(failed===1?'':'s')+' could not load; other fonts are available')
  }catch{msg('Device fonts unavailable. Project fonts still work.')}
 }
-function unzipFonts(bytes){
- let total=0,n=0
- let found=fflate.unzipSync(bytes,{filter:e=>{
- if(!/\.(ttf|otf|woff2?)$/i.test(e.name)||/(^|\/)(__MACOSX|[.])/.test(e.name))return false
- if(++n>120||e.originalSize>12*1024**2||(total+=e.originalSize)>40*1024**2)throw Error('Choose up to 120 fonts and 40 MB uncompressed.')
- return true}})
- return Object.entries(found)
+// Parse the ZIP directory once; extract and validate each font independently.
+// This permits nested folders and avoids decompressing an entire large pack in memory.
+function zipFontEntries(bytes){
+ const b=bytes,v=new DataView(b.buffer,b.byteOffset,b.byteLength),u16=o=>v.getUint16(o,true),u32=o=>v.getUint32(o,true)
+ let end=-1
+ for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--)if(u32(i)===0x06054b50&&i+22+u16(i+20)===b.length){end=i;break}
+ if(end<0)throw Error('Invalid ZIP archive')
+ let count=u16(end+10),offset=u32(end+16);if(count===65535||offset===4294967295)throw Error('ZIP64 archive: split into smaller ZIPs')
+ if(count>20000||offset>end)throw Error('ZIP directory too large')
+ let entries=[]
+ for(let i=0;i<count;i++){
+  if(offset+46>b.length||u32(offset)!==0x02014b50)throw Error('Damaged ZIP directory')
+  let flags=u16(offset+8),method=u16(offset+10),size=u32(offset+20),original=u32(offset+24),n=u16(offset+28),extra=u16(offset+30),comment=u16(offset+32),local=u32(offset+42)
+  if(offset+46+n+extra+comment>b.length)throw Error('Damaged ZIP directory')
+  let name=new TextDecoder('utf-8').decode(b.subarray(offset+46,offset+46+n));offset+=46+n+extra+comment
+  if(!fontExt.test(name)||/(^|\/)(__MACOSX|[.])/.test(name))continue
+  entries.push({name,read(){
+   if(flags&1)throw Error('Password-protected ZIP entry')
+   if(original>fontFileMax)throw Error('Font exceeds 32 MB')
+   if(local+30>b.length||u32(local)!==0x04034b50)throw Error('Damaged ZIP entry')
+   let start=local+30+u16(local+26)+u16(local+28)
+   if(start+size>b.length)throw Error('Truncated ZIP entry')
+   let data=b.subarray(start,start+size),out
+   if(method===0){if(size!==original)throw Error('Invalid entry size');out=data}
+   else if(method===8)out=fflate.inflateSync(data,{out:new Uint8Array(original)})
+   else throw Error('Unsupported ZIP compression')
+   if(out.length!==original)throw Error('Invalid font size')
+   return out
+  }})
+ }
+ return entries
 }
-async function installPack(list){
- const target=O()
- let n=0,skipped=0,first='',local=true,total=0
- for(let f of list){
+function fontDisplayReport(r){
+ let h='<div class="kps-font-report"><div class="row">'+['Added','Already installed','Failed'].map((label,i)=>'<div class="kps-font-count"><b>'+[r.added.length,r.duplicates.length,r.failed.length][i]+'</b><small>'+label+'</small></div>').join('')+'</div>'
+ if(r.localFailed.length)h+='<p>'+r.localFailed.length+' font(s) added for this session/project only. Device storage is full or unavailable.</p>'
+ if(r.failed.length)h+='<details open><summary>Failed fonts ('+r.failed.length+')</summary>'+r.failed.map(e=>'<div class="kps-font-result"><b>'+esc(e.name)+'</b><small>'+esc(e.reason)+'</small></div>').join('')+'</details>'
+ if(r.duplicates.length)h+='<details><summary>Already installed ('+r.duplicates.length+')</summary>'+r.duplicates.map(e=>'<div class="kps-font-result">'+esc(e.name)+'</div>').join('')+'</details>'
+ if(r.added.length)h+='<details><summary>Imported fonts ('+r.added.length+')</summary>'+r.added.map(e=>'<div class="kps-font-result"><b>'+esc(fontName(e.key))+'</b><small>'+esc(fontModeLabel(e.key))+'</small></div>').join('')+'</details>'
+ return h+'</div>'+B('check','Done','dialog.close()','primary wide')
+}
+async function importFontFiles(list){
+ if(fontImporting)return null
+ fontImporting=true
+ let r={added:[],duplicates:[],failed:[],localFailed:[],first:''}
+ let known=new Map()
+ let imported=0
+ async function one(name,read){
+  try{
+   const b=read();if(!b.length)throw Error('Empty font file');if(b.length>fontFileMax)throw Error('Font exceeds 32 MB')
+   const url=await data(new Blob([b],{type:'application/octet-stream'}))
+   if(known.has(url)){const k=known.get(url);custom[k]=savedFonts[k]||custom[k]||url;r.first||=k;r.duplicates.push({name,key:k});return}
+   let base='Imported '+(name.split('/').pop().replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9 -]/g,' ').trim().slice(0,58)||'Font'),k=base,j=2
+   while(Object.hasOwn(savedFonts,k)||Object.hasOwn(custom,k))k=base+' '+j++
+   try{await loadFamily(k,url,{name:name.split('/').pop().replace(/\.[^.]+$/,'')},b)}catch{throw Error('Font rejected by the device font engine; damaged or incompatible font data')}
+   savedFonts[k]=custom[k]=url;known.set(url,k);r.added.push({name,key:k});r.first||=k
+   try{await persistFont(k,url)}catch{r.localFailed.push(name)}
+  }catch(e){r.failed.push({name,reason:e?.message||'Cannot read font'})}
+  finally{if(++imported%8===0){msg('Importing fonts… '+imported+' checked');await new Promise(ok=>setTimeout(ok,0))}}
+ }
  try{
- if(f.size>40*1024**2)throw Error('File above 40 MB')
- let bytes=new Uint8Array(await f.arrayBuffer())
- let arr=/\.zip$/i.test(f.name)?unzipFonts(bytes):[[f.name,bytes]]
- if(!arr.length)skipped++
- for(let [name,b] of arr){
- if(!/\.(ttf|otf|woff2?)$/i.test(name)||b.length>12*1024**2||n>=120||total+b.length>40*1024**2){skipped++;continue}
- let url=await data(new Blob([b],{type:'application/octet-stream'}))
- let duplicate=Object.keys(custom).find(k=>custom[k]===url)
- if(duplicate){first||=duplicate;skipped++;continue}
- let base='Imported '+(name.split('/').pop().replace(/\.[^.]+$/,"").replace(/[^A-Za-z0-9 -]/g,' ').trim().slice(0,58)||'Font'),k=base,j=2
- while(custom[k])k=base+' '+j++
- try{await loadFamily(k,url)}catch{skipped++;continue}
- savedFonts[k]=custom[k]=url;total+=b.length;n++;first||=k
- try{await new Promise((ok,no)=>{let tx=fontDb.transaction('fonts','readwrite');tx.objectStore('fonts').put({k,url},k);tx.oncomplete=ok;tx.onabort=no})}catch{local=false}
- }
- }catch{skipped++}
- }
- if(first&&O()===target&&target?.font){set('font',first,!fontView);if(fontView){$('fontSheet').querySelector('input').value='';drawFonts();$('side').scrollTop=0}}
- msg(n+' fonts added'+(skipped?' · '+skipped+' skipped':'')+(local?'':' · Project only'))
+  await(fontReady??=initFonts())
+  known=new Map(Object.entries({...savedFonts,...custom}).map(([k,url])=>[url,k]))
+  for(let f of list){
+   try{
+    if(f.size>fontArchiveMax)throw Error('Archive or file exceeds 200 MB; split into smaller packs')
+    let bytes=new Uint8Array(await f.arrayBuffer())
+    if(/\.zip$/i.test(f.name)){
+     let entries=zipFontEntries(bytes);if(!entries.length)throw Error('No TTF, OTF, WOFF or WOFF2 fonts found')
+     for(let entry of entries)await one(entry.name,entry.read)
+    }else if(fontExt.test(f.name))await one(f.name,()=>bytes)
+    else throw Error('Unsupported format; use TTF, OTF, WOFF, WOFF2 or ZIP')
+   }catch(e){r.failed.push({name:f.name,reason:e?.message||'Cannot read file'})}
+  }
+ }finally{fontImporting=false}
+ return r
+}
+function showFontReport(r){if(r)show('Font import complete',fontDisplayReport(r))}
+async function installPack(list){
+ const target=O(),r=await importFontFiles(list);if(!r)return
+ if(r.first&&O()===target&&target?.font){set('font',r.first,!fontView);if(fontView){$('fontSheet').querySelector('input').value='';drawFonts();$('side').scrollTop=0}}
+ showFontReport(r)
 }
 function importFont(){choose('.ttf,.otf,.woff,.woff2,.zip',true,installPack)}
 function projectFonts(){
  let used=new Set()
  for(let o of [p.top,p.bottom,...p.layers]){used.add(o.font);for(let r of o.runs||[])used.add(r.style.font)}
  return Object.fromEntries(Object.entries(custom).filter(([k])=>used.has(k)))
+}
+async function ensureExportFonts(names){
+ for(let k of new Set(names.filter(Boolean))){if(!validFamily(k))continue;let url=custom[k]||savedFonts[k];if(!url)throw Error('Imported font missing: '+k);try{await loadFamily(k,url)}catch{throw Error('Imported font cannot load: '+fontName(k))}}
+ await document.fonts.ready
 }
 function barUI(o){
  return `<div class=row><b>Bar height</b><i></i><label><input type=checkbox ${p.linkBars!==false?'checked':''} onchange="change(()=>{p.linkBars=this.checked;if(this.checked)p.top.height=p.bottom.height=O().height})"> Link both</label></div><input type=range min=30 max=340 value="${o.height}" oninput="change(()=>{O().height=+this.value;if(p.linkBars!==false)p.top.height=p.bottom.height=+this.value},false)">`+

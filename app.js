@@ -1,6 +1,6 @@
 
 const $=id=>document.getElementById(id),I=n=>icons[n]||'',esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),B=(n,t,a,c='',title=t)=>`<button title="${esc(title)}" class="${c}" onclick="${esc(a)}">${I(n)}${t}</button>`,row=s=>'<div class=row>'+s+'</div>',H=t=>'<h4>'+t+'</h4>',D=(t,s)=>'<details><summary>'+t+'</summary>'+s+'</details>',copy=structuredClone.bind(window),uid=()=>crypto.randomUUID(),fonts=['Anek Kannada','Noto Sans Kannada','Noto Serif Kannada','Baloo Tamma 2','Tiro Kannada','Poppins','Montserrat','Roboto','Anton','Oswald'],tabs={Shade:'blend',Photos:'images',Collage:'layout-dashboard',Text:'type',Bars:'panels-top-left',Overlay:'blend',Crop:'crop',Watermark:'stamp',Layers:'layers'},ratios={'Original':0,'1:1':1,'4:5':.8,'3:4':.75,'9:16':9/16,'2:3':2/3,'5:4':1.25,'9:19':9/19,'21:9':21/9,'16:9':16/9,'3:2':1.5,'4:3':4/3,'2:1':2}
-let lastSize={},pics={},files={},p,tab='Collage',ix=0,sel=-1,barKey='top',zoom=1,undo=[],redo=[],timer,notice,drag,db,bounds=[],boxes=[],Y=0,h=0,dirty=false,clip,custom={},styleList=[],recent=[],sample=true
+let projectTextStyle=null;let lastSize={},pics={},files={},p,tab='Collage',ix=0,sel=-1,barKey='top',zoom=1,undo=[],redo=[],timer,notice,drag,db,bounds=[],boxes=[],Y=0,h=0,dirty=false,clip,custom={},styleList=[],recent=[],sample=true
 const C=$('cv'),ctx=C.getContext('2d'),dialog=$('modal'),photo=id=>({id,brightness:100,contrast:100,saturation:100,mono:0,warmth:0,z:1,dx:0,dy:0,r:0,flip:1,fy:1}),style=()=>({font:fonts[0],size:70,color:'#ffffff',weight:700,align:'center',line:1.2,space:0,word:0,pad:14,stroke:0,outline:'#111111',outer:0,edge:'#ffffff',shadow:0,blur:0,direction:60,shade:'#000000',bg:'#000000',alpha:0,round:0,grad:false,end:'#fab04b',bgEnd:'#5146dc',effect:'Plain',runs:[]}),txt=(kind='Text',text='')=>({kind,text,x:.5,y:.5,r:0,opacity:100,sx:1,sy:1,skew:0,flip:1,mode:'Single',gap:280,...style()}),fresh=()=>({id:uid(),name:'Untitled project',photos:[],layers:[],ratio:'1:1',layout:0,gap:12,radius:0,shape:'Rectangle',bg:'#ffffff',top:txt(),bottom:txt()})
 function msg(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(notice);notice=setTimeout(()=>$('toast').hidden=true,2900)}
 function load(id,url){let im=new Image();im.src=url;pics[id]=im;return im.decode()}
@@ -21,7 +21,8 @@ c.save();c.scale(w,h)
 if(s=='Heart'){c.moveTo(.5,1);c.bezierCurveTo(-.55,.25,.32,-.25,.5,.16);c.bezierCurveTo(.68,-.25,1.55,.25,.5,1)}
 else{let n=s=='Diamond'?4:s=='Star'?10:6;for(let i=0;i<n;i++){let t=i*Math.PI*2/n,b=n==10&&i%2?.23:.5;c.lineTo(.5+b*Math.sin(t),.5-b*Math.cos(t))}}c.restore()}
 else c.roundRect(0,0,w,h,Math.min(w/2,h/2,r));c.closePath();c.clip()}
-function picture(c,f,w,h,s,r){let im=pics[f.id];if(!im?.naturalWidth)return
+function picture(c,f,w,h,s,r,skipCine=false){let im=pics[f.id];if(!im?.naturalWidth)return
+if(!skipCine&&p?.photos?.includes(f)){let o=cineBlendFor(p.cinemaLayers,cinePhotoId(f));if(o&&w>0&&h>0)return cineFeatherPhoto(c,w,h,o,q=>picture(q,f,w,h,s,r,true))}
 c.save();shape(c,w,h,s,r);c.translate(w/2,h/2);let a=f.r*Math.PI/180,b=Math.abs(Math.cos(a)),d=Math.abs(Math.sin(a)),z=Math.max((w*b+h*d)/im.width,(h*b+w*d)/im.height)*f.z
 c.rotate(a);c.scale(f.flip,f.fy);let W=im.width*z,H=im.height*z;if(f.brightness!=null&&[f.brightness,f.contrast,f.saturation,f.mono,f.warmth].join()!= '100,100,100,0,0')c.filter=`brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturation}%) sepia(${f.warmth}%) grayscale(${f.mono}%)`;c.drawImage(previewSource(im),-W/2+f.dx*(W-w*b-h*d)/2,-H/2+f.dy*(H-h*b-w*d)/2,W,H);c.restore()}
 function gradient(c,a,b,w){let g=c.createLinearGradient(-w/2,0,w/2,0);g.addColorStop(0,a);g.addColorStop(1,b);return g}
@@ -33,7 +34,7 @@ function font(f){c.font=(o.italic?'italic ':'')+f.weight+' '+f.size+'px "'+f.fon
 let units=[]
 for(let {segment:t,index:j} of segment.segment(o.text)){
 let prev=units.at(-1)
-if(prev&&(/[ಀ-೿]/.test(t)==/[ಀ-೿]/.test(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!o.wave&&!o.perspective&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
+if(prev&&(legacyPart(t)===legacyPart(prev.t)||!legacy(o.font)&&!o.runs.some(r=>legacy(r.style.font)))&&(/[್]‍?$/.test(prev.t)||(!o.curve&&!o.wave&&!o.perspective&&!['Arc','Circle'].includes(o.effect)&&!o.runs.some(r=>r.a===j||r.b===j)&&!/\s/.test(t+prev.t)&&prev.t.length<2000)))prev.t+=t
 else units.push({t,j})}
 // Measure the longest word before wrapping so the first rows don't jump
 // when a wider Kannada word occurs later in the caption.
@@ -44,15 +45,16 @@ if(wrapping){
   if(!t.trim()){wordWidth=0;continue}
   let f=o
   for(const r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
+  if(legacy(f.font)&&!legacyPart(t))f={...f,font:'Anek Kannada'}
   font(f)
-  wordWidth+=c.measureText(legacy(f.font)&&/[ಀ-೿]/.test(t)?ascii(t):t).width
+  wordWidth+=c.measureText(legacy(f.font)&&legacyPart(t)?ascii(t):t).width
   max=Math.min(1000,Math.max(max,wordWidth))
  }
 }
 for(let {t,j} of units){
 if(t=='\n'){lines.push([]);width=0;continue}
 let f=o;for(let r of o.runs)if(j>=r.a&&j<r.b)f={...f,...r.style}
-if(legacy(f.font)){if(/[ಀ-೿]/.test(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
+if(legacy(f.font)){if(legacyPart(t))t=ascii(t);else f={...f,font:'Anek Kannada'}}
 font(f);let m=c.measureText(t)
 
 if(!(bar?o.fitLines:o.fitWidth)&&m.width>max&&t.length>1&&!legacy(f.font)){let segments=[...segment.segment(t)],cut=0
@@ -129,7 +131,7 @@ let c=out.getContext('2d'),im=pics[p.photos[0]?.id],rot=p.photos[0]?.r%180==90,r
 defaults12();h=1000/ratio;Y=heightFor(c,p.top);let bot=heightFor(c,p.bottom);let barScale=p.fixed?Math.min(1,h*.8/Math.max(1,Y+bot)):1;Y*=barScale;bot*=barScale;if(p.fixed)h-=Y+bot;let total=Y+h+bot,z=res?res/Math.max(total,1000):(im?(rot?im.height:im.width)/1000:1.08)
 let ow=Math.round(1000*z),oh=Math.round(total*z);if(out===C)lastSize={total,original:im?(rot?im.height:im.width):1080};if(out===C&&ow===out.width&&oh===out.height&&c.reset)c.reset();else{out.width=ow;out.height=oh}c.scale(out.width/1000,out.height/total);c.imageSmoothingQuality=out===C?'medium':'high';c.fillStyle=p.bgGrad&&hexOK(p.bgMid)&&hexOK(p.bgEnd)?fillGradient(c,[p.bg,p.bgMid,p.bgEnd],1000,total,90,false,500,total/2):p.bg;c.fillRect(0,0,1000,total);c.save();c.translate(0,Y);c.beginPath();c.rect(0,0,1000,h);c.clip()
 if(out===C)previewPhotos(c,ow,oh);else composePhotos(c)
-shadePaint(c);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
+shadePaint(c);cineRenderPhoto(c);cineRenderPhoto(c,true,h);if(out===C)handles=null;bounds=[];p.layers.forEach((o,i)=>{if(o.hidden)return
 function draw(x,y){c.save();c.translate(x,y);c.globalAlpha=o.opacity/100;c.rotate(o.r*Math.PI/180);c.transform(o.sx*o.flip,0,o.skew/100,o.sy,0,0)
 let W=o.w,H=W*pics[o.id]?.height/pics[o.id]?.width
 if(o.kind==='Map')H=drawMap(c,o);else if(o.kind=='Overlay'){c.save();c.translate(-W/2,-H/2);picture(c,{...photo(o.id)},W,H,o.shape,o.round);c.restore()}else [W,H]=lettering(c,o)
@@ -231,7 +233,7 @@ function change(fn,redraw=true){
  }
  remember();fn();update(redraw)
 }
-function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab==='Bars')rememberBar(O());if(tab==='Text'&&L()&&pref('reuse'))try{localStorage.lastTextStyle=JSON.stringify(styleOf(L()))}catch{}dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
+function update(redraw=true,paint=true){if(redraw)ui();if(paint)render();if(tab==='Text'&&L()&&pref('reuse'))projectTextStyle=styleOf(L());dirty=true;clearTimeout(timer);timer=setTimeout(save,450);$('status').textContent='Saving…'}
 function historyGo(a,b){if(!a.length)return;b.push(p);p=a.pop();if(!L())sel=-1;if(!F())ix=0;if(['Overlay','Watermark','Text','Map'].includes(tab)&&L()?.kind!==tab)sel=p.layers.findLastIndex(v=>v.kind===tab&&!v.hidden);update()}
 function go(t){let needsPaint=clean||tab==='Bars'||t==='Bars'||tab=='Crop'||t=='Crop'||sel>=0||handles;clean=false;tab=t;drop=false;document.body.classList.remove('full');if(['Crop','Photos','Collage','Tools','Shade','Bars'].includes(t))sel=-1;ui();if(needsPaint)render();$('side').scrollTop=0}
 function set(k,v,r=false){if(k=='font'){typeface(v);localStorage.lastFont=v}if(O()?.locked)return;change(()=>{if(tab==='Bars'&&lineMode(O())==='Two lines'){
@@ -258,7 +260,7 @@ function removeWords(){
  change(()=>{p.layers.splice(sel,1);sel=-1})
  $('side').scrollTop=0
 }
-function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else{Object.assign(o,{blur:6,shadow:3});if(pref('reuse'))try{Object.assign(o,JSON.parse(localStorage.lastTextStyle||'{}'))}catch{}}sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
+function add(kind){change(()=>{let o=txt(kind,kind=='Watermark'?'Karnataka Prapancha':'ನಮಸ್ಕಾರ');if(kind=='Watermark')Object.assign(o,{size:32,opacity:45});else{Object.assign(o,{blur:6,shadow:3});if(pref('reuse')&&projectTextStyle)Object.assign(o,structuredClone(projectTextStyle))}sel=p.layers.push(o)-1;tab=kind});$('side').scrollTop=0;$('words').select()}
 function styleOf(o){
  const exclude='kind text x y r sx sy flip skew group locked hidden mode runs offsets wordPoints lineMove moveWords fixedPos pieceStart pieceEnd shadeId'.split(' ')
  return Object.fromEntries(Object.entries(o).filter(([k,v])=>!exclude.includes(k)&&typeof v!=='object'))
@@ -291,7 +293,7 @@ $('title').textContent=p.name
 let addPhotos=B('plus',sample?'Choose photos':'Add photos',"pick('add')",'primary wide')
 if(tab=='Collage'){
 s=collage(n,addPhotos)
-}else if(tab=='Shade'){s=shadePanel()}else if(tab=='Tools'){s=toolGrid()}else if(tab=='Photos'||tab=='Crop'){
+}else if(tab=='Shade'){s='<div class=cine-switchbar>'+B('','Gradient overlays','cinePhotoOpen=false;ui()',cinePhotoOpen?'':'on')+B('','Cinematic library','cinePhotoOpen=true;ui()',cinePhotoOpen?'on':'')+'</div>'+(cinePhotoOpen?cinePhotoPanel():shadePanel())}else if(tab=='Tools'){s=toolGrid()}else if(tab=='Photos'||tab=='Crop'){
 s=photoPanel(f,addPhotos,n)
 }else if(tab=='Bars')s=editor(o,true)
 else if(tab=='Layers'){
@@ -304,7 +306,7 @@ if(l.locked)s+=B('lock','Unlock','change(()=>L().locked=false)','wide')
 else {let actions=row(B('copy','','change(()=>{let v=copy(L());delete v.shadeId;v.y+=.05;sel=p.layers.push(v)-1})','','Duplicate')+B('arrow-up','','move(1)','','Forward')+B('arrow-down','','move(-1)','','Backward')+B('trash-2','','change(()=>{p.layers.splice(sel,1);sel=-1})','','Delete'));s+=(tab==='Map'?mapControls(l):tab=='Overlay'?range('w','Width',20,2000)+range('opacity','Opacity',0,100)+row(B('refresh-cw','Replace',"pick('swap')")+B('flip-horizontal','Flip','set("flip",-O().flip)'))+select('shape','Mask',shapes)+range('round','Corners',0,300):editor(l,false))+D('Position & transform',range('x','Horizontal',0,1,.001)+range('y','Vertical',0,1,.001)+range('r','Rotate',-180,180)+range('opacity','Opacity',0,100)+range('sx','Stretch X',.2,4,.05)+range('sy','Stretch Y',.2,4,.05)+range('skew','Skew',-100,100)+B('flip-horizontal','Flip','set("flip",-O().flip)'))+actions}
 }else s+='<p>Choose a layer on the canvas or add a new one.</p>';s+=plus
 }
-$('panel').innerHTML=s;miniatures();$('panel').dataset.tool=tab;if(same){document.querySelectorAll('#panel details').forEach(e=>e.open=opened.includes(e.id||e.firstChild.textContent));document.querySelectorAll('#panel .strip,#panel .chips,#panel .designs,#panel .looks').forEach((e,i)=>e[e.matches(".designs,.looks")?'scrollTop':'scrollLeft']=scrolls[i]||0);$('side').scrollTop=prev}else $('side').scrollTop=0
+$('panel').innerHTML=s;miniatures();if(tab==='Shade'&&cinePhotoOpen)cineThumbs($('panel'));$('panel').dataset.tool=tab;if(same){document.querySelectorAll('#panel details').forEach(e=>e.open=opened.includes(e.id||e.firstChild.textContent));document.querySelectorAll('#panel .strip,#panel .chips,#panel .designs,#panel .looks').forEach((e,i)=>e[e.matches(".designs,.looks")?'scrollTop':'scrollLeft']=scrolls[i]||0);$('side').scrollTop=prev}else $('side').scrollTop=0
 }
 function turn(d){if(!F())return;change(()=>{F().r=(F().r+d)%360})}
 function move(d){if(p.layers[sel+d])change(()=>{let a=p.layers.splice(sel,1)[0];p.layers.splice(sel+=d,0,a)})}
@@ -336,6 +338,7 @@ pendingRemove=null;clearTimeout(swapTimer);if(e.pointerType=='touch'){
 }
 if(drop){let b=C.getBoundingClientRect(),pixel=ctx.getImageData((e.clientX-b.left)*C.width/b.width,(e.clientY-b.top)*C.height/b.height,1,1).data;drop=false;let v='#'+[...pixel].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');rememberColor(v);set('color',v,true);return}let [x,y]=pos(e);if(y<0||y>h){onBar(e,x,y);return}
 if(lineGrab(e,x,y))return
+if(tab==='Shade'&&cinePhotoOpen)return;
 if(tab==='Shade'){
  const o=shadeCurrent(),box=o&&overlayBox(o)
  if(!o||o.hidden||!box)return
@@ -433,7 +436,7 @@ C.oncontextmenu=e=>e.preventDefault()
 C.onlostpointercapture=e=>{pendingRemove=null;clearTimeout(swapTimer);release(e);let m=drag?.moved;drag=null;if(m)update();else render()}
 function show(t,s){cancelPicker();dialog.scrollTop=0;dialog.innerHTML=B('x','','dialog.close()','flat close','Close')+'<h2>'+t+'</h2>'+s;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
 function back(){if(document.body.classList.contains('full')){document.body.classList.remove('full');return true}if(!landing){home();return true}return false}
-function choose(accept,multiple,cb){let a=document.createElement('input');a.type='file';a.accept=accept;a.multiple=multiple;a.onchange=()=>{if(a.files.length)cb([...a.files]).catch(e=>{console.error(e);msg('Cannot open this file')})};a.click()}
+function choose(accept,multiple,cb){let a=document.createElement('input');a.type='file';a.accept=accept;a.multiple=multiple;a.hidden=true;document.body.append(a);a.oncancel=()=>a.remove();a.onchange=()=>{let files=[...a.files];a.remove();if(files.length)cb(files).catch(e=>{console.error(e);msg('Cannot open this file')})};a.click()}
 function data(file){return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
 function pick(mode){choose('image/*',!['replace','swap'].includes(mode),async arr=>{
 let first=sample&&mode=='add',limit=mode=='add'?10-(first?0:p.photos.length):mode=='replace'?1:10
@@ -448,14 +451,14 @@ if(first){undo=[];ui()};navigator.storage?.persist?.().catch(()=>{})})}
 
 function transaction(method,...args){return new Promise((ok,no)=>{let tx=db.transaction('projects','readwrite'),r=tx.objectStore('projects')[method](...args);tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)})}
 function pack(){let photos={};if(p.bgPhoto&&files[p.bgPhoto])photos[p.bgPhoto]=files[p.bgPhoto];for(let f of [...p.photos,...p.layers])if(files[f.id])photos[f.id]=files[f.id]
-return {p,photos,custom:projectFonts(),sample,date:Date.now()}}
+const usedFonts=projectFonts();return {p,photos,custom:usedFonts,fontModes:fontModes(Object.keys(usedFonts)),sample,date:Date.now()}}
 async function save(manual=false){clearTimeout(timer);if(!manual&&!dirty)return
 try{if(!db)throw Error();let a=pack(),id=p.id;dirty=false;await transaction('put',a,id);if(p.id!==id||landing)return;localStorage.lastProject=id;$('status').textContent='Saved on device';if(manual)msg('Draft saved on this device')}
 catch(e){dirty=true;$('status').textContent='Save failed';msg('Storage unavailable. Export a project backup.')}}
-async function openProject(a){await (fontReady??=initFonts());if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');await ensureProjectMaps(a.p.layers);mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
+async function openProject(a){await (fontReady??=initFonts());if(!p||p.id!==a.p.id)projectTextStyle=null;if(a.p.mapFrame&&silhouettes.includes(a.p.mapFrame))await loadGeo('collagemaps');await ensureProjectMaps(a.p.layers);mini={};photoCache=null;releaseMasks();let f=a.photos||{},fontsIn=a.custom||{}
 for(let [k,url] of Object.entries(f)){if(!/^data:image\//.test(url)||!/^[\da-f-]+$/.test(k))throw Error();await load(k,url)}
-for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))throw Error();await loadFamily(k,url)}
-for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id}
+let missingFonts=[];for(let [k,url] of Object.entries(fontsIn)){if(!validFamily(k)||!/^data:[\w.+/-]*;base64,[\w+/=]+$/.test(url))continue;try{await loadFamily(k,url)}catch{missingFonts.push(k)}}applyFontModes(a.fontModes,Object.keys(fontsIn))
+for(let k of Object.keys(pics))if(!['0','1','3'].includes(k)&&!Object.hasOwn(f,k))delete pics[k];files=f;custom={...savedFonts,...fontsIn};p=a.p;p.cinemaLayers=cineClean(p.cinemaLayers);cinePhotoOpen=false;cinePhotoIndex=0;detachOldShades(p);sample=!!a.sample;photoMode='Crop';await Promise.all([typeface(fonts[0]),...[p.top,p.bottom,...p.layers].flatMap(o=>[typeface(o.font),...(o.runs||[]).map(r=>typeface(r.style.font))])]);sel=-1;ix=0;undo=[];redo=[];zoom=1;dialog.close();enter();go(p.photos.length>1?'Collage':'Photos');render();localStorage.lastProject=p.id;if(missingFonts.length)msg(missingFonts.length+' project font(s) unavailable; re-import before exporting.')}
 async function projectList(){let all=[];if(db)await new Promise((ok,no)=>{let r=db.transaction('projects').objectStore('projects').openCursor();r.onerror=no;r.onsuccess=()=>{let c=r.result;if(!c)return ok();let {p,preview,date}=c.value;all.push({p,preview,date});c.continue()}})
 return all.sort((a,b)=>b.date-a.date)}
 
@@ -471,7 +474,7 @@ for(let o of [a.p,a.p.top,a.p.bottom,...a.p.layers,...a.p.photos]){
 if(!o||Object.keys(o).some(k=>['__proto__','prototype','constructor'].includes(k)))throw Error()
 for(let [k,v] of Object.entries(o)){if(['name','text'].includes(k)){if(typeof v!='string')throw Error();continue}
 if(['offsets','wordPoints'].includes(k)&&Array.isArray(v)&&v.every(z=>z===null||Array.isArray(z)&&z.length===2&&z.every(Number.isFinite)))continue
-if(['top','bottom','layers','photos','runs','shades'].includes(k))continue
+if(['top','bottom','layers','photos','runs','shades','cinemaLayers'].includes(k))continue
 if(typeof v=='string'&&!/^[A-Za-z0-9 #.:-]+$/.test(v)||typeof v=='object')throw Error()}
 if(o.barGap!==undefined&&(!Number.isFinite(o.barGap)||o.barGap<1))throw Error();if(o.height!==undefined&&(!(typeof o.height=='number')||o.height<1||o.height>500))throw Error();if(o.kind&&['Grid','Diagonal'].includes(o.mode)&&!(typeof o.gap=='number'&&o.gap>=100))throw Error()}
 for(let f of [...a.p.photos,...a.p.layers.filter(o=>o.kind=='Overlay')])if(!['0','1','3'].includes(f.id)&&!Object.hasOwn(a.photos,f.id))throw Error()
@@ -484,8 +487,8 @@ dialog.close()}
 
 function dimensions(){render($('proof'),440);$('qualityBox').hidden=$('fmt').value=='PNG';let m=+$('res').value,r=lastSize.total/1000,w=m?m/Math.max(1,r):lastSize.original;$('size').textContent=Math.round(w)+' × '+Math.round(w*r)+' px'+(m>4000?' · 8K needs more free memory.':'')}
 async function downloadImage(btn){btn.disabled=true;btn.textContent='Rendering…';let c=document.createElement('canvas')
-try{await document.fonts.ready;let ext=$('fmt').value.toLowerCase(),mime='image/'+(ext=='jpg'?'jpeg':ext);render(c,+$('res').value);let blob=await new Promise(ok=>c.toBlob(ok,mime,+$('quality').value/100));if(!blob||blob.type!=mime)throw Error();await send(blob,ext)}
-catch(e){alert('Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
+try{await cineReady(p.cinemaLayers);await ensureExportFonts([p.top,p.bottom,...p.layers].flatMap(o=>[o.font,...(o.runs||[]).map(r=>r.style.font)]));let ext=$('fmt').value.toLowerCase(),mime='image/'+(ext=='jpg'?'jpeg':ext);render(c,+$('res').value);let blob=await new Promise(ok=>c.toBlob(ok,mime,+$('quality').value/100));if(!blob||blob.type!=mime)throw Error();await send(blob,ext)}
+catch(e){alert(e?.message?.startsWith('Imported font')?e.message+'. Re-import the font before exporting.':e?.message?.startsWith('Overlay PNG')?e.message:'Export failed. Try a lower resolution or PNG.')}finally{c.width=0;btn.disabled=false;btn.textContent='Save image'}}
 let studioDbReady;
 function start(){
 fonts.push(...extraFonts);theme(mode);dialog.onclose=()=>dialog.classList.remove('large')

@@ -61,7 +61,7 @@ function textControls(o,bar){prep(o);
   row('<b id=fillStart>Text color</b><i></i>'+B('pipette','',`drop=true;msg('Tap a color on the photo')`,'flat','Pick from photo'))+colors('color')+''+paintControls(o,bar)+
 
  (o.kind=='Watermark'?row(['Single','Corner','Grid','Diagonal'].map(t=>B('',t,`set('mode','${t}',true)`,o.mode==t?'on':'')).join(''))+range('opacity','Opacity',0,100)+range('gap','Spacing',110,700):'')+
- (bar?D('Bar style & height',row(B('','Fit each line',"set('fitLines',true,true)",o.fitLines?'on':'')+B('','Wrap text',"set('fitLines',false,true)",o.fitLines?'':'on'))+barUI(o)+directBars(o)+B('save','Save quick post style','keepBars()','wide')):'')+
+ (bar?D('Bar style & height',row(B('','Fit each line',"set('fitLines',true,true)",o.fitLines?'on':'')+B('','Wrap text',"set('fitLines',false,true)",o.fitLines?'':'on'))+barUI(o)+directBars(o)+row(B('save','Save bar style','keepBars()')+B('copy','Apply saved style','applyQuickStyle()'))):'')+
  '<div class="tiles four">'+B('pencil','Edit text',"$('words').focus();$('words').select()")+B('type','Outline',"styles('outline')")+B('copy','Shadow',"styles('shade')")+B('ellipsis','More',"let d=$('format');d.open=!d.open;if(d.open)d.scrollIntoView({block:'start'})")+'</div>'
 }
 function textTab(){sel=p.layers.findLastIndex(x=>x.kind=='Text'&&!x.hidden);if(sel<0){add('Text');$('words').blur()}else go('Text')}

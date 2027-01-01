@@ -102,6 +102,35 @@ body:not(.landing):not(.full).tall{grid-template-rows:54px minmax(0,1fr) 55dvh 6
 @media(max-width:360px){.fontHead button{padding:6px}.fontHead button svg{display:none}#fontSheet .specimen{font-size:18px}}
 #fontSheet #families button{content-visibility:auto;contain-intrinsic-size:auto 70px;height:72px}
 
+/* Shared Photo Studio font import details — palette-aware in either editor. */
+.kps-font-encoding{display:grid;gap:5px;margin:8px 0;color:var(--ink);font-size:13px}
+.kps-font-encoding select{width:100%;min-height:42px;background:var(--field);color:var(--ink);border-color:var(--line)}
+.kps-font-report .row{display:flex;gap:7px;margin-bottom:12px}
+.kps-font-count{flex:1;min-width:0;text-align:center;padding:12px 4px;background:var(--tone);border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+.kps-font-count b{display:block;font-size:22px;color:var(--a)}
+.kps-font-count small,.kps-font-result small{display:block;white-space:normal;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.kps-font-result{padding:8px 2px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+/* Shared cinematic overlay library */
+.cine-tool{display:grid;gap:12px;color:var(--ink);min-width:0}
+.cine-switchbar,.cine-layerbar,.cine-current{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:6px 0}
+.cine-switchbar>button{flex:1;min-width:0;min-height:42px}
+.cine-layers{display:flex;gap:6px;overflow-x:auto;padding:2px 0 5px;scrollbar-width:thin}
+.cine-layers button{white-space:nowrap;flex:none;min-height:38px}
+.cine-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.cine-grid button{display:flex;flex-direction:column;gap:6px;padding:6px;min-width:0;align-items:center;justify-content:flex-start;border:1px solid var(--line);border-radius:11px;background:var(--paper);font-size:12px;color:var(--ink)}
+.cine-grid button canvas{width:100%;height:auto;border-radius:6px;display:block;aspect-ratio:108/62}
+.cine-grid button span{white-space:normal;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.cine-grid button.on{border-color:var(--a);color:var(--a);background:color-mix(in srgb,var(--a) 12%,var(--paper))}
+.cine-field,.cine-color{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.cine-field select{flex:1;max-width:64%;min-height:40px;min-width:0;color:inherit}
+.cine-color input{width:46px;height:36px;padding:2px;border-radius:7px}
+.cine-slider{display:grid;gap:4px}.cine-slider span{display:flex;justify-content:space-between;gap:8px}.cine-slider output{color:var(--a);font-variant-numeric:tabular-nums}.cine-slider input{width:100%;min-height:26px}
+.cine-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cine-actions button{min-width:0}
+.cine-details{padding:10px;border:1px solid var(--line);border-radius:10px}.cine-details[open] .cine-slider{margin-top:12px}.cine-switch{display:flex;align-items:center;gap:8px}
+#smartStudio .cine-tool .on{border-color:var(--a);color:var(--a)}
+
+.cine-library{border:1px solid var(--line);border-radius:10px;padding:10px}.cine-library[open] .cine-grid{margin-top:10px}.cine-library .wide{margin-top:8px}.cine-tool strong{font-size:15px}.cine-swatches{display:flex;gap:6px;margin:6px 0}.cine-swatches button{width:100%;min-width:0;height:27px;border:1px solid var(--line);padding:0;border-radius:6px}
+
 /* calm.css */
 :root{--wash:#f2f5f4;--paper:#fff;--ink:#24312f;--muted:#596d68;--line:#dce5e2;--tone:#def0eb;--a:#196d63;--btn:#fff;--field:#f7faf9;--blue:#466a86;--sand:#926339}
 :root.dark{--wash:#101415;--paper:#1b2021;--ink:#e2e8e6;--muted:#a2b1ae;--line:#303a3a;--tone:#203b38;--a:#82c6b8;--btn:#102924;--field:#222a2b;--blue:#95b3c8;--sand:#d0aa80}

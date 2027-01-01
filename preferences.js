@@ -22,7 +22,7 @@ function smartPref(k){const fallback={float:false,guides:true,snap:true,handles:
 function setSmartPref(key,on){localStorage['kps_smart_'+key]=on?'1':'0';window.__smartTemplateEditor?.refreshPreferences?.()}
 function setAppPalette(key){applyAppPalette(key);preferences()}
 function preferences(){
- const opts=[['float','Floating text toolbar'],['guides','Alignment guides'],['snap','Snap to centre'],['handles','Adjustment handles'],['reuse','Remember last text style']];
+ const opts=[['float','Floating text toolbar'],['guides','Alignment guides'],['snap','Snap to centre'],['handles','Adjustment handles'],['reuse','Reuse text style in this post']];
  const smartOpen=!!document.getElementById('smartStudio')?.classList.contains('open');
  const rows=(smart)=>opts.map(([k,label])=>'<label class=kpsSettingLine><span>'+(smart&&k==='handles'?'Selection outline':label)+'</span><input type=checkbox '+((smart?smartPref(k):pref(k))?'checked':'')+' onchange="'+(smart?'setSmartPref':'setPref')+'(\''+k+'\',this.checked)"></label>').join('');
  show('Settings',H('Appearance')+row(['Light','Dark','Auto'].map(v=>B(v==='Auto'?'monitor':v==='Light'?'sun':'moon',v,"theme('"+v+"');preferences()",mode===v?'on':'')).join(''))+

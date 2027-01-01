@@ -256,3 +256,9 @@ body:has(#smartStudio.open) #toast{z-index:85}
 #smartStudio .stDateControl input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:1}
 #smartStudio .stDateDisplay{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--ink);font-size:15px}
 :root.dark #smartStudio .stDateControl input[type=date]{color-scheme:dark}
+
+/* Empty photo slots and the add tile must remain legible on all themes. */
+#smartStudio .stThumbs .stAdd{background:var(--a);color:var(--btn);border:1px solid var(--a);font-weight:750}
+#smartStudio .stThumbs .stAdd small{color:var(--btn);font-weight:700}
+#smartStudio .stThumbs .empty,#smartStudio .stQuickThumb .empty{color:var(--a);font-weight:800;font-size:23px}
+#smartStudio .stManageThumbs .stThumbPick .empty{background:var(--tone);color:var(--a)}
