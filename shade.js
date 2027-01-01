@@ -13,10 +13,10 @@ function detachOldShades(project){
   }
   delete o.follow
   o.rotation??=0;o.power??=100;o.middle??='#7794ac';o.count??=2;o.reverse??=false
-  const edge=['Top','Left','Radial'].includes(o.type)
+  const legacyFade=o.start==null||o.finish==null;const edge=['Top','Left','Radial'].includes(o.type)
   o.start??=edge?0:100-o.softness;o.finish??=edge?o.softness:100
-  if(o.softness<100&&['Both','Centre','Brush'].includes(o.type)){o.start=0;o.finish=o.softness}
-  o.softness=100
+  if(legacyFade&&o.softness<100&&['Both','Centre','Brush'].includes(o.type)){o.start=0;o.finish=o.softness}
+  o.softness=legacyFade?100:(o.softness??100);o.studioFade=true
  }
  for(const l of project.layers)delete l.shadeId
 }
@@ -25,7 +25,7 @@ function styleShade(type,more=false){
   p.shades??=[]
   if(more||!shadeCurrent())shadeIndex=p.shades.push({color:'#000000',end:'#25675f',middle:'#7794ac',count:2,strength:76,photoId:'',angle:90})-1
   let s=shadeCurrent()
-  Object.assign(s,{type,left:50,up:50,sw:100,sh:100,blurAmount:type==='Blur'?14:0,hidden:false,rotation:0,start:0,finish:100,power:100,reverse:false,softness:100})
+  Object.assign(s,{type,left:50,up:50,sw:100,sh:100,blurAmount:type==='Blur'?14:0,hidden:false,rotation:0,start:0,finish:100,power:100,reverse:false,softness:100,studioFade:true})
   if(['Bottom','Top','Blur','Cinematic'].includes(type)){s.sh=50;s.up=type==='Top'?25:75}
   if(type==='Left'||type==='Right'){s.sw=50;s.left=type==='Left'?25:75}
   if(['Centre','Brush'].includes(type))s.sh=36
@@ -54,7 +54,7 @@ function shadePanel(){
  let scope='<select aria-label="Apply overlay to" onchange="set(\'photoId\',this.value,true)"><option value="">All photos</option>'+p.photos.map((f,i)=>'<option value="'+esc(f.id)+'" '+(f.id===o.photoId?'selected':'')+'>Photo '+(i+1)+'</option>').join('')+'</select>'
  let paint=colorRow('color','Colour')+colors('color')
  if(o.type==='Gradient')paint+=row([2,3].map(n=>B('',n+' colours',"set('count',"+n+",true)",o.count===n?'on':'')).join(''))+(o.count===3?colorRow('middle','Middle colour'):'')+colorRow('end','End colour')+range('angle','Gradient angle',0,360)
- const controls=o.type==='Solid'?'':row(B('refresh-cw','Reverse gradient','set("reverse",!O().reverse,true)',o.reverse?'on':'')+B('blend','Multicolour',"styleShade('Gradient')",o.type==='Gradient'?'on':''))+range('power','Intensity',20,200)+overlayRange('start','Fade start (%)',0,99)+overlayRange('finish','Fade end (%)',1,100)
+ const controls=o.type==='Solid'?'':row(B('refresh-cw','Reverse gradient','set("reverse",!O().reverse,true)',o.reverse?'on':'')+B('blend','Multicolour',"styleShade('Gradient')",o.type==='Gradient'?'on':''))+range('power','Intensity',20,200)+range('softness','Edge softness',0,100)+overlayRange('start','Fade start (%)',0,99)+overlayRange('finish','Fade end (%)',1,100)
  return head+scope+'<p>Drag on the photo to move this overlay.</p>'+range('strength','Opacity (%)',0,100)+paint+controls+H('Overlay style')+grid+range('sw','Width (%)',5,200)+range('sh','Height (%)',5,200)+range('rotation','Rotation',-180,180)+range('left','Horizontal position',0,100)+range('up','Vertical position',0,100)+range('blurAmount','Blur',0,35)
 }
 function overlayBox(o){
@@ -63,8 +63,8 @@ function overlayBox(o){
 function overlayGradient(c,o){
  const k=o.type
  if(k==='Solid')return o.color
- const a=o.angle*Math.PI/180
- const g=k==='Gradient'?c.createLinearGradient(-Math.cos(a),-Math.sin(a),Math.cos(a),Math.sin(a)):k==='Diagonal'?c.createLinearGradient(-1,-1,1,1):k==='Radial'||k==='Vignette'?c.createRadialGradient(0,0,0,0,0,1):k==='Left'||k==='Right'?c.createLinearGradient(-1,0,1,0):c.createLinearGradient(0,-1,0,1)
+ const a=o.angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),d=Math.abs(dx)+Math.abs(dy)
+ const g=k==='Gradient'?c.createLinearGradient(-dx*d,-dy*d,dx*d,dy*d):k==='Diagonal'?c.createLinearGradient(-1,-1,1,1):k==='Radial'||k==='Vignette'?c.createRadialGradient(0,0,0,0,0,1):k==='Left'||k==='Right'?c.createLinearGradient(-1,0,1,0):c.createLinearGradient(0,-1,0,1)
  const mirrored=['Both','Centre','Brush'].includes(k)
  const start=o.start/100,span=Math.max(.01,(o.finish-o.start)/100)
  for(let j=0;j<=64;j++){
@@ -86,9 +86,32 @@ function overlayGradient(c,o){
  }
  return g
 }
+// Soften only boundaries that end within their parent photo. Edges coinciding
+// with the actual photo boundary remain clipped naturally to the photo shape.
+const softenedOverlayTiles=new Map();
+function overlayFeatherEdges(cx,cy,w,h,rotation){
+ const r=Math.abs(Number(rotation)||0)>.01;
+ return [r||cx-w/2>.01,r||cx+w/2<99.99,r||cy-h/2>.01,r||cy+h/2<99.99]
+}
+function overlayFeatherMask(q,edges,softness){
+ const f=.07+.23*Math.max(0,Math.min(100,Number(softness??100)))/100;
+ q.save();q.globalCompositeOperation='destination-in';
+ for(const [a,b,v] of [[edges[0],edges[1],false],[edges[2],edges[3],true]])if(a||b){
+  const g=q.createLinearGradient(v?0:-1,v?-1:0,v?0:1,v?1:0);
+  g.addColorStop(0,a?'#0000':'#000');if(a)g.addColorStop(f,'#000');if(b)g.addColorStop(1-f,'#000');g.addColorStop(1,b?'#0000':'#000');
+  q.fillStyle=g;q.fillRect(-1,-1,2,2)
+ }
+ q.restore()
+}
+function smoothOverlayFill(c,o,edges,factory,mode){
+ if(!edges.some(Boolean)){c.fillStyle=factory(c,o);c.fillRect(-1,-1,2,2);return}
+ let res=c.canvas.width>1800?768:288,key=JSON.stringify([mode,res,edges,o]),tile=softenedOverlayTiles.get(key);
+ if(!tile){tile=document.createElement('canvas');tile.width=tile.height=res;let q=tile.getContext('2d');q.setTransform(res/2,0,0,res/2,res/2,res/2);q.fillStyle=factory(q,o);q.fillRect(-1,-1,2,2);overlayFeatherMask(q,edges,o.softness);softenedOverlayTiles.set(key,tile);if(softenedOverlayTiles.size>18){let k=softenedOverlayTiles.keys().next().value,old=softenedOverlayTiles.get(k);softenedOverlayTiles.delete(k);old.width=0}}
+ c.drawImage(tile,-1,-1,2,2)
+}
 function shadePaint(c){
  for(const o of p.shades||[]){
-  if(o.hidden)continue
+  if(o.hidden||o.strength<=0)continue
   const box=overlayBox(o)
   if(!box)continue
   let [x,y,w,d,path]=box
@@ -97,7 +120,7 @@ function shadePaint(c){
   c.rotate(o.rotation*Math.PI/180)
   w*=o.sw/100;d*=o.sh/100
   c.scale(w/2,d/2)
-  const k=o.type,g=overlayGradient(c,o)
+  const k=o.type,edges=overlayFeatherEdges(o.left,o.up,o.sw,o.sh,o.rotation)
   if(k==='Brush'){
    c.beginPath()
    for(let side of [-1,1])for(let i=0;i<=90;i++)c.lineTo(side*(1-i/45),side*(.69+.14*Math.sin(i*3.24)+.1*Math.cos(i*1.7))-.001*i)
@@ -110,9 +133,9 @@ function shadePaint(c){
    q.filter='blur('+o.blurAmount*base.width*z/1000+'px)';q.drawImage(base,0,0,t.width,t.height);q.filter='none'
    const m=c.getTransform()
    q.setTransform(m.a*z,m.b*z,m.c*z,m.d*z,m.e*z,m.f*z)
-   q.globalCompositeOperation='destination-in';q.fillStyle=g;q.fillRect(-1,-1,2,2)
-   c.save();c.resetTransform();c.drawImage(t,0,0,base.width,base.height);c.restore();t.width=0
+   q.globalCompositeOperation='destination-in';q.fillStyle=overlayGradient(q,o);q.fillRect(-1,-1,2,2);overlayFeatherMask(q,edges,o.softness)
+   c.save();c.resetTransform();c.globalAlpha*=o.strength/100;c.drawImage(t,0,0,base.width,base.height);c.restore();t.width=0
   }
-  c.globalAlpha=o.strength/100;c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()
+  c.globalAlpha=o.strength/100;smoothOverlayFill(c,o,edges,overlayGradient,'photo');c.restore()
  }
 }

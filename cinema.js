@@ -85,7 +85,7 @@ function cinePaint(c,o,x,y,w,h,notify){
  const W=w*o.width/100,H=h*o.height/100,X=x+w*o.x/100,Y=y+h*o.y/100;if(W<=0||H<=0)return;
  const res=c.canvas.width<200?108:c.canvas.width>3000?1536:c.canvas.width>1600?1024:384;let src=o.type==='Custom PNG'?cineImage(o.png,notify):cineTexture(o,res);
  if(!src||!(src.naturalWidth||src.width)||!(src.naturalHeight||src.height))return;
- const rotated=Math.abs(o.rotation)>0.01,feather=o.type!=='Custom PNG'&&(rotated||o.width<100||o.height<100||o.x!==50||o.y!==50);
+ const rotated=Math.abs(o.rotation)>0.01,feather=(rotated||o.width<100||o.height<100||o.x!==50||o.y!==50);
  let scratch=null;if(feather){scratch=document.createElement('canvas');scratch.width=scratch.height=res;let q=scratch.getContext('2d');q.drawImage(src,0,0,res,res);q.globalCompositeOperation='destination-in';let f=Math.max(.035,.08+.32*o.softness/100);
  const edges=[rotated||X-W/2>x+.1,rotated||X+W/2<x+w-.1,rotated||Y-H/2>y+.1,rotated||Y+H/2<y+h-.1];
  for(let [a,b,vertical] of [[edges[0],edges[1],false],[edges[2],edges[3],true]])if(a||b){let g=q.createLinearGradient(0,0,vertical?0:res,vertical?res:0);g.addColorStop(0,a?'#0000':'#000');if(a)g.addColorStop(f,'#000');if(b)g.addColorStop(1-f,'#000');g.addColorStop(1,b?'#0000':'#000');q.fillStyle=g;q.fillRect(0,0,res,res)}src=scratch}
@@ -107,7 +107,7 @@ function cineUI(owner,ls,idx,options){
  const color=(k,label)=>'<div><label class="cine-color"><span>'+label+'</span><input aria-label="'+label+'" type="color" value="'+o[k]+'" oninput="'+attr(k,'this.value')+'"></label><div class="cine-swatches">'+['#000000','#ffffff','#e8b957','#f8df9e','#c5cfdb','#ce92ae','#483163','#1b3455'].map(v=>'<button title="'+v+'" aria-label="'+label+' '+v+'" style="background:'+v+'" onclick="'+esc(set+JSON.stringify(k)+','+JSON.stringify(v)+',true)')+'"></button>').join('')+'</div></div>';
  h+='<div class="cine-current"><strong>'+esc(o.type)+'</strong><label class="cine-switch">On <input type="checkbox" '+(o.enabled?'checked':'')+' onchange="'+attr('enabled','this.checked')+'"></label></div>'+opt('Apply to','target',options)+'<div class="cine-actions">'+btn('Duplicate','duplicate')+btn('Earlier','earlier')+btn('Later','later')+btn('Remove','remove')+'</div>'+slider('opacity','Opacity')+opt('Blend mode','blend',cineBlend.map(n=>[n,n==='normal'?'Normal':n.replace(/-/g,' ')]));
  if(o.type!=='Custom PNG')h+=opt('Color mode','mix',[[0,'Solid'],[2,'2-color gradient'],[3,'3-color gradient']])+color('color','Color')+(o.mix===3?color('middle','Middle color'):'')+(o.mix?color('end','End color'):'')+slider('angle','Direction')+slider('intensity','Intensity')+slider('start','Fade start')+slider('finish','Fade end')+slider('softness','Softness')+(['Golden Dust','Bokeh','Sparkles','Light Rays','Smoke & Fog'].includes(o.type)?slider('count','Amount'):'');
- else h+='<p>'+esc(o.name||'Choose a PNG to add this layer')+'</p>'+btn('Replace PNG','replacePNG','','wide');
+ else h+='<p>'+esc(o.name||'Choose a PNG to add this layer')+'</p>'+slider('softness','Edge softness')+btn('Replace PNG','replacePNG','','wide');
  h+='<details class="cine-details"><summary>Size &amp; position</summary>'+slider('width','Width (%)')+slider('height','Height (%)')+slider('x','Horizontal position')+slider('y','Vertical position')+slider('rotation','Rotation')+'</details>'+btn('Reset this layer','reset','','wide')+'</div>';
  return h
 }
