@@ -5,7 +5,7 @@ s=index.read_text()
 assert '<html lang=en>' in s and '</html>' in s
 s=s.replace('<html lang=en>','<html lang=en class=kpsAndroid>',1)
 # App footer is hidden; Android's own download is not advertised inside the app.
-s=s.replace('<script defer src="studio-bundle.js?v=31"></script>', '<script>try{if(!localStorage.kpsMode)localStorage.kpsMode="Dark";if(!localStorage.kpsPalette)localStorage.kpsPalette="Liquid Glass";}catch{}</script><link rel="stylesheet" href="kps-android.css"><script defer src="studio-bundle.js?v=31"></script><script defer src="kps-android.js"></script>')
+s=s.replace('<script defer src="studio-bundle.js?v=33"></script>', '<script>try{if(!localStorage.kpsMode)localStorage.kpsMode="Dark";if(!localStorage.kpsPalette)localStorage.kpsPalette="Liquid Glass";}catch{}</script><link rel="stylesheet" href="kps-android.css"><script defer src="studio-bundle.js?v=33"></script><script defer src="kps-android.js"></script>')
 assert 'kps-android.js' in s
 index.write_text(s)
 smart=root/"smart.js"
