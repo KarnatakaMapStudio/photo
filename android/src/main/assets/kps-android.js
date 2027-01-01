@@ -10,9 +10,9 @@
     return m?'#'+m.slice(1,4).map(n=>Math.min(255,Number(n)).toString(16).padStart(2,'0')).join(''):fallback;
   }
   function syncTheme(){
-    const s=getComputedStyle(root), night=root.classList.contains('dark'), glass=root.classList.contains('kpsGlass');
+    const s=getComputedStyle(root), night=root.classList.contains('dark'), glass=root.classList.contains('kpsGlass'), crystal=root.classList.contains('kpsCrystal');
     const c=(key,f)=>color(s.getPropertyValue(key),f);
-    try{Phone.setAppearance(glass?(night?'#2b4357':'#f2f7fb'):c('--paper','#1b2021'),c('--ink','#e2e8e6'),c('--a','#82c6b8'),c('--btn','#102924'),c('--line','#303a3a'),glass?(night?'#182f40':'#d7e8ef'):c('--wash','#101415'),glass,night)}catch{}
+    try{Phone.setAppearance(glass?(night?'#2b4357':'#f2f7fb'):c('--paper','#1b2021'),c('--ink','#e2e8e6'),c('--a','#82c6b8'),c('--btn','#102924'),c('--line','#303a3a'),glass?(night?'#182f40':'#d7e8ef'):c('--wash','#101415'),glass||crystal,night)}catch{}
   }
   let themeFrame=0;function scheduleTheme(){cancelAnimationFrame(themeFrame);themeFrame=requestAnimationFrame(syncTheme)}
   syncTheme();new MutationObserver(scheduleTheme).observe(root,{attributes:true,attributeFilter:['class','style']});
